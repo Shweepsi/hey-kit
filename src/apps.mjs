@@ -78,7 +78,8 @@ const HEYWATCHLIST = {
     { nom: "SESSION_SIGNING_KEY", vers: ["worker"], source: { type: "genere", genre: "cle32" } },
     { nom: "CREDENTIALS_KEY", vers: ["worker"], source: { type: "genere", genre: "cle32", conserver: true } },
     { nom: "BOOTSTRAP_CODE", vers: ["worker"], source: { type: "genere", genre: "code-admin" }, afficher: true },
-    { nom: "TMDB_API_KEY", vers: ["worker"], source: { type: "commun" } },
+    // Aussi secret GitHub : captures des stores lancées à la main (vraies affiches).
+    { nom: "TMDB_API_KEY", vers: ["worker", "secret"], source: { type: "commun" } },
     { nom: "FCM_SERVICE_ACCOUNT", vers: ["worker"], source: { type: "commun", nom: "FIREBASE_SERVICE_ACCOUNT", texte: true } },
     { nom: "GOOGLE_WEB_CLIENT_ID", vers: ["worker"], source: { type: "saisie", format: "client-google" } },
     { nom: "GOOGLE_IOS_CLIENT_ID", vers: ["worker"], source: { type: "saisie", format: "client-google" } },
