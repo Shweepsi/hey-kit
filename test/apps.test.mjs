@@ -115,6 +115,8 @@ test("premier envoi : tout ce qui est disponible part, rien n'est relu", async (
   assert.equal(distant.valeursGithub.get("ANDROID_KEY_PASSWORD"), distant.valeursGithub.get("ANDROID_KEYSTORE_PASSWORD"));
   assert.equal(distant.valeursWorker.get("APPLE_TEAM_ID"), "TEAM123456");
   assert.match(distant.valeursWorker.get("BOOTSTRAP_CODE"), /^[2-9A-Z]{4}-[2-9A-Z]{4}-[2-9A-Z]{4}$/);
+  assert.match(distant.valeursWorker.get("DEMO_CODE"), /^[2-9A-Z]{4}-[2-9A-Z]{4}-[2-9A-Z]{4}$/);
+  assert.notEqual(distant.valeursWorker.get("DEMO_CODE"), distant.valeursWorker.get("BOOTSTRAP_CODE"));
   // Valeurs générées rangées dans le coffre avant l'envoi.
   assert.equal(coffre.lire("HeyWatchlist", "CREDENTIALS_KEY").valeur, distant.valeursWorker.get("CREDENTIALS_KEY"));
   assert.equal(coffre.lire("HeyWatchlist", "MATCH_PASSWORD").valeur, distant.valeursGithub.get("MATCH_PASSWORD"));
@@ -251,6 +253,8 @@ test("reprise de l'ancienne sauvegarde, sans rien remplacer", async () => {
 test("affichage limité au code administrateur ; empreinte SHA-1", async () => {
   await coffre.ecrire("HeyWatchlist", "BOOTSTRAP_CODE", { valeur: "ABCD-EFGH-JKMN" });
   assert.equal(afficher(coffre, "heywatchlist", "BOOTSTRAP_CODE").valeur, "ABCD-EFGH-JKMN");
+  await coffre.ecrire("HeyWatchlist", "DEMO_CODE", { valeur: "PQRS-TUVW-XYZ2" });
+  assert.equal(afficher(coffre, "heywatchlist", "DEMO_CODE").valeur, "PQRS-TUVW-XYZ2");
   assert.throws(() => afficher(coffre, "heywatchlist", "CREDENTIALS_KEY"), { code: "requete-invalide" });
 
   await assert.rejects(empreinteAndroid(coffre, "heywatchlist", { outils: outils() }), { code: "keystore-absent" });
