@@ -1,5 +1,11 @@
 # Journal des versions
 
+## 0.5.1 — 2026-11-29
+
+- Mes apps, HeyWatchlist : `TMDB_API_KEY` part aussi en secret GitHub, pour
+  les captures des stores lancées à la main, qui y prennent les vraies
+  affiches.
+
 ## 0.5.0 — 2026-11-28
 
 - Mes apps, HeyWatchlist : l'APK admin part par Firebase App Distribution
