@@ -78,6 +78,8 @@ const HEYWATCHLIST = {
     { nom: "SESSION_SIGNING_KEY", vers: ["worker"], source: { type: "genere", genre: "cle32" } },
     { nom: "CREDENTIALS_KEY", vers: ["worker"], source: { type: "genere", genre: "cle32", conserver: true } },
     { nom: "BOOTSTRAP_CODE", vers: ["worker"], source: { type: "genere", genre: "code-admin" }, afficher: true },
+    // Code des notes de revue App Store et Google Play : ouvre le compte de démonstration.
+    { nom: "DEMO_CODE", vers: ["worker"], source: { type: "genere", genre: "code-admin" }, afficher: true },
     // Aussi secret GitHub : captures des stores lancées à la main (vraies affiches).
     { nom: "TMDB_API_KEY", vers: ["worker", "secret"], source: { type: "commun" } },
     { nom: "FCM_SERVICE_ACCOUNT", vers: ["worker"], source: { type: "commun", nom: "FIREBASE_SERVICE_ACCOUNT", texte: true } },

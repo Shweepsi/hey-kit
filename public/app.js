@@ -372,6 +372,7 @@ const ELEMENTS = {
   SESSION_SIGNING_KEY: "Clé des sessions",
   CREDENTIALS_KEY: "Clé des réglages admin",
   BOOTSTRAP_CODE: "Code administrateur (première connexion)",
+  DEMO_CODE: "Code de démonstration (notes de revue des stores)",
   TMDB_API_KEY: "Clé TMDB",
   FCM_SERVICE_ACCOUNT: "Compte de service Firebase (notifications Android)",
   GOOGLE_WEB_CLIENT_ID: "Client Google « Web application »",
@@ -634,6 +635,9 @@ async function envoyerApp(id, remplacer = []) {
   const generes = resultats.filter((r) => r.resultat === "genere").map((r) => r.nom);
   const morceaux = [`${envoyes} valeur${envoyes > 1 ? "s" : ""} envoyée${envoyes > 1 ? "s" : ""}.`];
   if (generes.includes("BOOTSTRAP_CODE")) morceaux.push("Un code administrateur a été créé : affiche-le dans la liste.");
+  if (generes.includes("DEMO_CODE")) {
+    morceaux.push("Un code de démonstration a été créé : affiche-le et colle-le dans les notes de revue des stores.");
+  }
   const bloquant = (r) => r.resultat === "gh-absent" || /^(keytool|keystore)-/.test(r.resultat);
   const premierBlocage = echecs.find(bloquant);
   if (premierBlocage) {
@@ -669,12 +673,10 @@ function boutonAction(texte, action, classe = "bouton secondaire") {
 
 function ligneElement(app, el) {
   const destinations = el.destinations.map((d) => DESTINATIONS[d.type]).join(" et ");
-  let action = null;
+  const actions = [];
   if (el.afficher && el.local) {
     const zone = element("span");
-    action = element(
-      "span",
-      {},
+    actions.push(
       boutonAction(
         "Afficher",
         async (bouton) => {
@@ -686,9 +688,12 @@ function ligneElement(app, el) {
       ),
       zone,
     );
-  } else if (el.etat === "en-place" && !el.conserver && el.source !== "fixe" && el.source !== "url-worker") {
-    action = boutonAction("Renvoyer", () => envoyerApp(app.id, [el.nom]), "bouton lien");
   }
+  // Renvoyer une valeur générée la remplace par une nouvelle (code de démonstration changé, par exemple).
+  if (el.etat === "en-place" && !el.conserver && el.source !== "fixe" && el.source !== "url-worker") {
+    actions.push(boutonAction("Renvoyer", () => envoyerApp(app.id, [el.nom]), "bouton lien"));
+  }
+  const action = actions.length ? element("span", {}, ...actions) : null;
   const source = el.depuis ? `${SOURCES[el.source]} (${el.depuis})` : SOURCES[el.source];
   return element(
     "tr",

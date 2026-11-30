@@ -1,5 +1,13 @@
 # Journal des versions
 
+## 0.6.0 — 2026-11-30
+
+- Mes apps, HeyWatchlist : `DEMO_CODE`, le code de démonstration que les
+  relecteurs d'Apple et de Google saisissent dans l'app (notes de revue).
+  Créé par le kit, envoyé au Worker, lisible avec « Afficher ».
+- Une valeur générée qu'on peut afficher peut aussi être renvoyée : elle est
+  alors remplacée par une nouvelle (changer le code de démonstration).
+
 ## 0.5.1 — 2026-11-29
 
 - Mes apps, HeyWatchlist : `TMDB_API_KEY` part aussi en secret GitHub, pour
