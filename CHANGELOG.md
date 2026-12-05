@@ -1,5 +1,15 @@
 # Journal des versions
 
+## 0.9.0 — 2026-12-05
+
+- Mes apps, HeyPlex : les six valeurs du coffre (adresse du serveur, clé
+  d'API, clé de signature Android et ses mots de passe, alias) partent aussi
+  en secrets GitHub du dépôt privé `hey-plex`, sous les mêmes noms (la clé en
+  `API_KEY`), pour l'APK signée de sa CI. La clé d'API n'est toujours jamais
+  créée ni remplacée quand le Worker en a une.
+- Une app sans clé Android créée par le kit (HeyPlex) ne lance plus keytool
+  quand GitHub est branché.
+
 ## 0.8.0 — 2026-12-05
 
 - Mes apps : HeyPlex, troisième app prise en charge (Worker `heyplex-api`, aucun

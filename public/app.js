@@ -664,7 +664,8 @@ const SAISIES = [
   },
 ];
 
-// HeyPlex : ces valeurs ne servent qu'à construire l'APK et restent dans le coffre.
+// HeyPlex : ces valeurs servent à construire l'APK ; elles partent aussi en secrets
+// GitHub du dépôt hey-plex, pour l'APK signée de sa CI.
 // Chaque étape vient du README du dépôt hey-plex (le build de ce projet) ; les
 // commandes d'encodage citent la documentation Microsoft.
 const README_HEYPLEX = "https://github.com/Shweepsi/hey-plex#readme";
@@ -678,7 +679,7 @@ const SAISIES_HEYPLEX = [
     etapes: [
       "Saisis l'adresse publique du Worker heyplex-api, en https : https://heyplex-api.<sous-domaine>.workers.dev. Quand Cloudflare est rempli dans Connexions et que le Worker existe, le kit la propose déjà dans le champ.",
       "Le kit n'en vérifie que la forme (https, sans espace ni paramètre) : il n'appelle pas le serveur.",
-      "Cette adresse devient la variable HEYPLEX_API_URL du build de l'APK. Elle n'est pas secrète.",
+      "Cette adresse devient HEYPLEX_API_URL du build de l'APK, et part en secret GitHub du dépôt hey-plex.",
     ],
     attention: [],
     sources: [["README du dépôt hey-plex, « Construire l'APK de release »", README_HEYPLEX]],
@@ -690,7 +691,7 @@ const SAISIES_HEYPLEX = [
     projet: "hey-plex",
     verifie: VERIFIE_HEYPLEX,
     etapes: [
-      "Garde ici ce qui signe l'APK : le fichier de clé (.jks) en base64, ses deux mots de passe et l'alias de la clé (celui choisi à la création du keystore, par exemple heyplex). Le kit ne les envoie nulle part.",
+      "Garde ici ce qui signe l'APK : le fichier de clé (.jks) en base64, ses deux mots de passe et l'alias de la clé (celui choisi à la création du keystore, par exemple heyplex). « Envoyer ce qui manque » les copie en secrets GitHub du dépôt privé hey-plex, sous les mêmes noms, pour l'APK signée de la CI.",
       "Encode le fichier en base64, sur une seule ligne, avec la commande ci-dessous (remplace le chemin), et colle le résultat dans le premier champ.",
       "Mot de passe du keystore (storePassword) et mot de passe de la clé (keyPassword) : ils peuvent être identiques. S'il contient un « \\ », il faudra le doubler dans keystore.properties (voir « Construire l'APK »).",
       "Alias de la clé (keyAlias) : celui choisi à la création du keystore, par exemple heyplex.",
@@ -783,7 +784,7 @@ const VUES_APP = {
     guides: [{ titre: "Construire l'APK", guide: GUIDE_APK }],
     tableOuverte: true,
     intro: [
-      "Le kit range la clé de l'API dans le coffre (il la crée si elle manque) puis l'envoie au serveur, avec le jeton Cloudflare de Connexions, en secret API_KEY. Il ne la remplace jamais une fois en place : l'APK installée ne l'accepterait plus. Le reste ne quitte jamais le coffre.",
+      "Le kit range la clé de l'API dans le coffre (il la crée si elle manque) puis l'envoie au serveur, avec le jeton Cloudflare de Connexions, en secret API_KEY. Il ne la remplace jamais une fois en place : l'APK installée ne l'accepterait plus. Tout part aussi en secrets GitHub du dépôt privé hey-plex (mêmes noms, la clé en API_KEY) : l'APK signée se lance ensuite sur GitHub, Actions, « APK signée », Run workflow.",
       "« En place » veut seulement dire : présente dans le coffre et sur le serveur. Cloudflare ne renvoie jamais la valeur d'un secret : le kit ne peut pas savoir si la clé du coffre est la même que celle du serveur. Si l'APK est déjà installée, range d'abord sa clé dans le coffre (onglet Coffre, dossier HeyPlex, nom HEYPLEX_API_KEY) avant d'envoyer.",
     ],
   },
