@@ -1,5 +1,26 @@
 # Journal des versions
 
+## 0.7.0 — 2026-12-05
+
+- Mes apps : HeyPlex, deuxième app prise en charge (Worker `heyplex-api`, aucun
+  secret sur GitHub). La clé d'API, rangée dans le coffre sous `HEYPLEX_API_KEY`
+  (dossier HeyPlex), part au Worker en secret `API_KEY`. Le kit la crée si elle
+  manque (64 caractères hexadécimaux, rangée dans le coffre avant l'envoi), le
+  bouton « Afficher » la montre pour les builds locaux, elle n'est jamais
+  remplacée une fois en place (l'APK installée ne l'accepterait plus) et jamais
+  envoyée si elle fait moins de 32 caractères (le Worker la refuserait).
+- Valeurs gardées dans le coffre seulement, sans rien envoyer :
+  `HEYPLEX_API_URL` (https seulement, l'adresse lue chez Cloudflare est
+  proposée), `HEYPLEX_KEYSTORE_B64` (base64 lisible, 200 octets au moins),
+  `HEYPLEX_KEYSTORE_PASSWORD`, `HEYPLEX_KEY_PASSWORD`, `HEYPLEX_KEY_ALIAS`.
+- Guide « Construire l'APK » : variables lues par Gradle et commandes
+  PowerShell et sh, sans aucune valeur, avec les avertissements du README du
+  dépôt hey-plex (la clé est dans l'APK, keystore perdu = désinstaller).
+- Modèle des apps : destination locale `coffre`, et nom dans le coffre
+  différent du secret (`cle`). Une app sans secret ni variable GitHub ne lit
+  plus GitHub. Plantages, ancienne sauvegarde et empreinte SHA-1 restent
+  propres à HeyWatchlist : refus codé pour les autres apps.
+
 ## 0.6.0 — 2026-11-30
 
 - Mes apps, HeyWatchlist : `DEMO_CODE`, le code de démonstration que les

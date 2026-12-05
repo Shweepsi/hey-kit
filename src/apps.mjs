@@ -7,7 +7,9 @@
 //   jamais remplacée une fois en place : la changer casserait l'existant ;
 // - toute valeur générée est rangée dans le coffre avant d'être envoyée ;
 // - les secrets GitHub partent par `gh` (chiffrement exigé par GitHub), avec le
-//   jeton du coffre ; le reste passe par les API REST de GitHub et Cloudflare.
+//   jeton du coffre ; le reste passe par les API REST de GitHub et Cloudflare ;
+// - la destination « coffre » est locale : l'élément y est présent ou non, et
+//   rien n'est envoyé nulle part pour elle.
 // Aucune valeur n'est renvoyée à l'interface, sauf celles marquées `afficher`.
 import { createPrivateKey, randomBytes, randomInt } from "node:crypto";
 import fs from "node:fs/promises";
@@ -21,16 +23,38 @@ const GITHUB = "https://api.github.com";
 const CLOUDFLARE = "https://api.cloudflare.com/client/v4";
 const ALPHABET_CODE = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 
+// Un keystore Android pèse au moins quelques centaines d'octets : en dessous,
+// c'est un reste de copier-coller.
+const KEYSTORE_OCTETS_MIN = 200;
+
+// Chaque format sait se tester (`test`), comme une expression régulière.
 export const FORMATS = {
   "client-google": /^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/,
   "id-cle-apple": /^[A-Z0-9]{10}$/,
   "jeton-github-fin": /^github_pat_[A-Za-z0-9_]+$/,
   "e-mail": /^[^\s@<>"]{1,64}@[^\s@<>"]{1,190}\.[a-z]{2,24}$/i,
+  // Adresse publique en https, sans identifiants, paramètres ni espaces.
+  "url-https": /^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?(\/[^\s?#@]*)?$/i,
+  // Mot de passe : une ligne, gardé tel quel (les espaces en bout comptent).
+  "mot-de-passe": /^(?=.*\S)[^\r\n]{1,256}$/,
+  "alias-android": /^[A-Za-z0-9_.-]{1,64}$/,
+  // Fichier keystore en base64 : base64 strict, et assez d'octets une fois décodé.
+  "keystore-base64": {
+    test: (texte) =>
+      texte.length % 4 === 0 &&
+      /^[A-Za-z0-9+/]+={0,2}$/.test(texte) &&
+      Buffer.from(texte, "base64").length >= KEYSTORE_OCTETS_MIN,
+  },
 };
+// Formats dont la valeur n'est pas rognée avant d'être rangée.
+const FORMATS_BRUTS = new Set(["mot-de-passe"]);
 
 // Sources : commun (dossier Commun du coffre), saisie (dossier de l'app),
 // genere (créé par le kit), keystore (clé Android créée ou reprise), fixe,
-// url-worker (adresse workers.dev du Worker).
+// url-worker (adresse workers.dev du Worker). `cle` : nom de l'entrée dans le
+// dossier de l'app quand il diffère de celui de l'élément (pour saisie et
+// genere). `longueurMin` : une valeur plus courte n'est jamais envoyée.
+// Destinations : secret et variable (GitHub), worker (Cloudflare), coffre (local).
 const HEYWATCHLIST = {
   id: "heywatchlist",
   nom: "HeyWatchlist",
@@ -94,7 +118,32 @@ const HEYWATCHLIST = {
   ],
 };
 
-export const APPS = Object.freeze([HEYWATCHLIST]);
+// HeyPlex : app Android privée à un seul utilisateur, sans CI ni secret sur
+// GitHub. Son Worker n'attend qu'un secret, la clé d'API, la même que celle
+// compilée dans l'APK : la remplacer casserait l'APK installée. Le reste (adresse,
+// clé de signature) ne sert qu'à construire l'APK : il reste dans le coffre.
+const HEYPLEX = {
+  id: "heyplex",
+  nom: "HeyPlex",
+  dossier: "HeyPlex",
+  depot: "Shweepsi/hey-plex",
+  worker: "heyplex-api",
+  elements: [
+    {
+      nom: "API_KEY",
+      vers: ["coffre", "worker"],
+      source: { type: "genere", genre: "cle-api", conserver: true, cle: "HEYPLEX_API_KEY", longueurMin: 32 },
+      afficher: true,
+    },
+    { nom: "HEYPLEX_API_URL", vers: ["coffre"], source: { type: "saisie", format: "url-https" } },
+    { nom: "HEYPLEX_KEYSTORE_B64", vers: ["coffre"], source: { type: "saisie", format: "keystore-base64" } },
+    { nom: "HEYPLEX_KEYSTORE_PASSWORD", vers: ["coffre"], source: { type: "saisie", format: "mot-de-passe" } },
+    { nom: "HEYPLEX_KEY_PASSWORD", vers: ["coffre"], source: { type: "saisie", format: "mot-de-passe" } },
+    { nom: "HEYPLEX_KEY_ALIAS", vers: ["coffre"], source: { type: "saisie", format: "alias-android" } },
+  ],
+};
+
+export const APPS = Object.freeze([HEYWATCHLIST, HEYPLEX]);
 export const app = (id) => APPS.find((item) => item.id === id) ?? null;
 
 function exigerApp(id) {
@@ -110,6 +159,13 @@ function exigerElement(definition, nom) {
 }
 
 const decoder = (base64) => Buffer.from(base64, "base64").toString("utf8");
+
+// Nom de l'entrée de l'élément dans le dossier de l'app (le coffre garde, par
+// exemple, HEYPLEX_API_KEY pour le secret API_KEY du Worker).
+const nomCoffre = (element) => element.source.cle ?? element.nom;
+
+// L'app a-t-elle au moins un élément vers l'une de ces destinations ?
+const utilise = (definition, ...types) => definition.elements.some((element) => element.vers.some((type) => types.includes(type)));
 
 // --- Appels réseau -------------------------------------------------------------
 
@@ -231,7 +287,7 @@ function valeurLocale(coffre, definition, element, distant) {
     case "keystore":
       return coffre.lire(definition.dossier, source.cle)?.valeur ?? null;
     default: {
-      const entree = coffre.lire(definition.dossier, element.nom);
+      const entree = coffre.lire(definition.dossier, nomCoffre(element));
       if (!entree) return null;
       return source.fichier === "p8" ? decoder(entree.valeur) : entree.valeur;
     }
@@ -240,6 +296,7 @@ function valeurLocale(coffre, definition, element, distant) {
 
 // Présence de l'élément à une destination : true, false, ou null (inconnu).
 function presentA(destination, element, distant, valeur) {
+  if (destination === "coffre") return valeur !== null;
   if (destination === "worker") return distant.worker?.etat === "ok" ? distant.worker.secrets.has(element.nom) : null;
   if (distant.github?.etat !== "ok") return null;
   if (destination === "secret") return distant.github.secrets.has(element.nom);
@@ -251,7 +308,9 @@ function presentA(destination, element, distant, valeur) {
 async function lireDistant(coffre, definition, fetchFn) {
   const distant = {};
   const jetonGithub = valeurCommune(coffre, "GITHUB_TOKEN");
-  distant.github = jetonGithub ? await lireGithub(definition, jetonGithub, fetchFn) : { etat: "incomplet" };
+  // Une app sans secret ni variable GitHub n'a rien à y lire.
+  if (!utilise(definition, "secret", "variable")) distant.github = { etat: "non-utilise" };
+  else distant.github = jetonGithub ? await lireGithub(definition, jetonGithub, fetchFn) : { etat: "incomplet" };
   const cloudflare = { jeton: valeurCommune(coffre, "CLOUDFLARE_API_TOKEN"), compte: valeurCommune(coffre, "CLOUDFLARE_ACCOUNT_ID") };
   distant.worker = cloudflare.jeton && cloudflare.compte ? await lireWorker(definition, cloudflare, fetchFn) : { etat: "incomplet" };
   return { distant, jetonGithub, cloudflare };
@@ -264,12 +323,16 @@ function etatElements(coffre, definition, distant) {
     let etat;
     if (destinations.some((d) => d.present === null)) etat = "inconnu";
     else if (destinations.every((d) => d.present)) etat = "en-place";
-    else if (valeur !== null || element.source.type === "genere") etat = "a-envoyer";
-    else etat = "a-fournir";
+    // Il y a quelque chose à envoyer seulement si une destination autre que le
+    // coffre manque : sinon (valeur absente du coffre), c'est à la personne de la fournir.
+    else if (destinations.some((d) => d.type !== "coffre" && !d.present) && (valeur !== null || element.source.type === "genere")) {
+      etat = "a-envoyer";
+    } else etat = "a-fournir";
     return {
       nom: element.nom,
       source: element.source.type,
       ...(element.source.nom ? { depuis: element.source.nom } : {}),
+      ...(element.source.cle && element.source.type !== "keystore" ? { cleCoffre: element.source.cle } : {}),
       ...(element.source.fichier ? { fichier: element.source.fichier } : {}),
       ...(element.source.format ? { format: element.source.format } : {}),
       conserver: Boolean(element.source.conserver || element.source.type === "keystore"),
@@ -301,6 +364,7 @@ export async function etatApp(coffre, id, { fetchFn = fetch } = {}) {
     acces: resumeDistant(distant),
     elements: etatElements(coffre, definition, distant),
     keystore: coffre.present(definition.dossier, "ANDROID_KEYSTORE"),
+    ancien: Boolean(definition.ancien),
   };
 }
 
@@ -354,14 +418,14 @@ export async function saisir(coffre, id, nom, { valeur, nomFichier }) {
   if (source.fichier) {
     const valide = VERIFIER_FICHIER[source.fichier](valeur, definition);
     if (!valide) return { etat: "invalide" };
-    await coffre.ecrire(definition.dossier, nom, { type: "fichier", valeur, nomFichier: nomFichier ?? null });
+    await coffre.ecrire(definition.dossier, nomCoffre(element), { type: "fichier", valeur, nomFichier: nomFichier ?? null });
     const idCle = /^AuthKey_([A-Z0-9]{10})\.p8$/.exec(String(nomFichier ?? ""))?.[1];
     if (source.cleId && idCle) await coffre.ecrire(definition.dossier, source.cleId, { type: "texte", valeur: idCle });
     return { etat: "ok", ...(source.cleId && idCle ? { aussi: source.cleId } : {}) };
   }
-  const texte = valeur.trim();
+  const texte = FORMATS_BRUTS.has(source.format) ? valeur : valeur.trim();
   if (!FORMATS[source.format].test(texte)) return { etat: "invalide" };
-  await coffre.ecrire(definition.dossier, nom, { type: "texte", valeur: texte });
+  await coffre.ecrire(definition.dossier, nomCoffre(element), { type: "texte", valeur: texte });
   return { etat: "ok" };
 }
 
@@ -369,6 +433,9 @@ export async function saisir(coffre, id, nom, { valeur, nomFichier }) {
 
 function nouvelleValeur(genre) {
   if (genre === "cle32") return randomBytes(32).toString("base64");
+  // Clé d'API : 64 caractères hexadécimaux, sûrs dans un en-tête, une URL, une
+  // variable d'environnement ou un fichier .properties.
+  if (genre === "cle-api") return randomBytes(32).toString("hex");
   if (genre === "phrase") return randomBytes(24).toString("base64url");
   const groupe = () => Array.from({ length: 4 }, () => ALPHABET_CODE[randomInt(ALPHABET_CODE.length)]).join("");
   return `${groupe()}-${groupe()}-${groupe()}`;
@@ -458,6 +525,8 @@ export async function envoyerApp(coffre, id, { fetchFn = fetch, outils, remplace
   // Clé Android : créée seulement si aucun de ses éléments n'est déjà sur GitHub.
   const keystore = elementsKeystore(definition);
   if (
+    keystore.length > 0 &&
+    definition.aliasAndroid &&
     distant.github.etat === "ok" &&
     !coffre.present(definition.dossier, "ANDROID_KEYSTORE") &&
     keystore.every((element) => !distant.github.secrets.has(element.nom))
@@ -479,16 +548,21 @@ export async function envoyerApp(coffre, id, { fetchFn = fetch, outils, remplace
     const conserver = element.source.conserver || element.source.type === "keystore";
     let valeur = valeurLocale(coffre, definition, element, distant);
     for (const destination of element.vers) {
+      if (destination === "coffre") continue;
       const present = presentA(destination, element, distant, valeur);
       if (present === null) continue;
       if (present && (conserver || !aRemplacer.has(element.nom))) continue;
       if (valeur === null && element.source.type === "genere") {
         valeur = nouvelleValeur(element.source.genre);
         // Rangée avant l'envoi : une coupure entre les deux ne la perd pas.
-        await coffre.ecrire(definition.dossier, element.nom, { type: "texte", valeur });
+        await coffre.ecrire(definition.dossier, nomCoffre(element), { type: "texte", valeur });
         resultats.push({ nom: element.nom, destination: "coffre", resultat: "genere" });
       }
       if (valeur === null) continue;
+      if (valeur.length < (element.source.longueurMin ?? 0)) {
+        resultats.push({ nom: element.nom, destination, resultat: "trop-courte" });
+        continue;
+      }
       let resultat;
       if (destination === "worker") resultat = await ecrireSecretWorker(definition, cloudflare, element.nom, valeur, fetchFn);
       else if (destination === "secret") resultat = await ecrireSecretGithub(definition, jetonGithub, element.nom, valeur, outils);
@@ -542,13 +616,14 @@ export function afficher(coffre, id, nom) {
   const element = exigerElement(definition, nom);
   if (!element.afficher) throw new ErreurCoffre("requete-invalide");
   if (!coffre.ouvert) throw new ErreurCoffre("verrouille");
-  return { valeur: coffre.lire(definition.dossier, nom)?.valeur ?? null };
+  return { valeur: coffre.lire(definition.dossier, nomCoffre(element))?.valeur ?? null };
 }
 
 // Empreinte SHA-1 du certificat Android (publique), à donner à Google.
 export async function empreinteAndroid(coffre, id, { outils }) {
   const definition = exigerApp(id);
   if (!coffre.ouvert) throw new ErreurCoffre("verrouille");
+  if (!definition.aliasAndroid) throw new ErreurCoffre("requete-invalide");
   const keystore = coffre.lire(definition.dossier, "ANDROID_KEYSTORE");
   const motDePasse = coffre.lire(definition.dossier, "ANDROID_KEYSTORE_PASSWORD");
   if (!keystore || !motDePasse) throw new ErreurCoffre("keystore-absent");

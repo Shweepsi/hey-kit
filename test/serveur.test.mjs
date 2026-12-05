@@ -165,12 +165,49 @@ test("parcours : créer, enregistrer une connexion, vérifier, verrouiller", asy
 });
 
 test("Mes apps : liste, valeurs jamais lisibles sauf le code administrateur", async () => {
-  assert.deepEqual((await api("GET", "/api/apps")).json.apps, [{ id: "heywatchlist", nom: "HeyWatchlist", plantages: true }]);
+  assert.deepEqual((await api("GET", "/api/apps")).json.apps, [
+    { id: "heywatchlist", nom: "HeyWatchlist", plantages: true },
+    { id: "heyplex", nom: "HeyPlex", plantages: false },
+  ]);
   assert.equal((await api("POST", "/api/apps/afficher", { id: "heywatchlist", nom: "CREDENTIALS_KEY" })).json.erreur, "requete-invalide");
   assert.equal((await api("POST", "/api/apps/etat", { id: "inconnue" })).statut, 400);
   assert.equal((await api("POST", "/api/coffre/verrouiller", {})).statut, 200);
   assert.equal((await api("POST", "/api/apps/etat", { id: "heywatchlist" })).statut, 423);
   assert.equal((await api("POST", "/api/coffre/ouvrir", { motDePasse: MOT })).statut, 200);
+});
+
+test("Mes apps : HeyPlex, sans GitHub ni plantages, et seule la clé de l'API est lisible", async () => {
+  const avant = appelsReseau.length;
+  const etat = await api("POST", "/api/apps/etat", { id: "heyplex" });
+  assert.equal(etat.statut, 200);
+  assert.deepEqual(etat.json.acces, { github: "non-utilise", worker: "incomplet", url: null });
+  assert.equal(etat.json.ancien, false);
+  assert.equal(appelsReseau.length, avant, "ni GitHub ni Cloudflare appelés");
+
+  const cle = "clef".repeat(10);
+  await api("POST", "/api/coffre/ecrire", { dossier: "HeyPlex", nom: "HEYPLEX_API_KEY", valeur: cle });
+  assert.deepEqual((await api("POST", "/api/apps/afficher", { id: "heyplex", nom: "API_KEY" })).json, { valeur: cle });
+  assert.equal((await api("POST", "/api/apps/afficher", { id: "heyplex", nom: "HEYPLEX_KEY_PASSWORD" })).json.erreur, "requete-invalide");
+  assert.ok(!(await api("POST", "/api/apps/etat", { id: "heyplex" })).texte.includes(cle));
+
+  assert.deepEqual((await api("POST", "/api/apps/saisir", { id: "heyplex", nom: "HEYPLEX_API_URL", valeur: "http://exemple.invalid" })).json, { etat: "invalide" });
+  assert.deepEqual((await api("POST", "/api/apps/saisir", { id: "heyplex", nom: "HEYPLEX_API_URL", valeur: "https://heyplex-api.exemple.workers.dev" })).json, { etat: "ok" });
+
+  // Sans Cloudflare, rien ne part.
+  assert.deepEqual((await api("POST", "/api/apps/envoyer", { id: "heyplex" })).json.resultats, []);
+  assert.equal(appelsReseau.length, avant);
+
+  // Plantages, ancienne sauvegarde et empreinte sont propres à HeyWatchlist : refus codé.
+  for (const [chemin, corps] of [
+    ["/api/plantages", { id: "heyplex", jours: 7 }],
+    ["/api/apps/importer-ancien", { id: "heyplex" }],
+    ["/api/apps/empreinte", { id: "heyplex" }],
+  ]) {
+    const refus = await api("POST", chemin, corps);
+    assert.equal(refus.statut, 400, chemin);
+    assert.equal(refus.json.erreur, "requete-invalide", chemin);
+  }
+  assert.equal(appelsReseau.length, avant);
 });
 
 test("route inconnue et corps trop gros", async () => {
