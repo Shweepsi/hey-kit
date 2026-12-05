@@ -247,8 +247,8 @@ function badge(id, verification) {
 const lienExterne = (texte, href) => element("a", { href, target: "_blank", rel: "noopener noreferrer", texte });
 
 // Guide pas à pas, ouvert tant que la connexion n'est pas remplie. `commandes` :
-// blocs à copier, sans aucune valeur. `projet` : nom du dépôt dont le README décrit
-// le build propre à une app (pas une documentation officielle) ; `verifie` : date de relecture.
+// blocs à copier, sans aucune valeur. `projet` : nom du dépôt dont le README et le build
+// décrivent le build propre à une app (pas une documentation officielle) ; `verifie` : date de relecture.
 function guide(libelles, ouvert) {
   return element(
     "details",
@@ -263,7 +263,7 @@ function guide(libelles, ouvert) {
       "p",
       { classe: "discret" },
       libelles.projet
-        ? `Sources (le README du dépôt ${libelles.projet} décrit le build propre à ce projet, pas la documentation officielle d'Android) : `
+        ? `Sources (le dépôt ${libelles.projet} décrit son propre build : ce n'est pas la documentation officielle d'Android) : `
         : "Sources officielles : ",
       ...libelles.sources.flatMap(([texte, href], i) => [i > 0 ? " · " : "", lienExterne(texte, href)]),
       `. ${libelles.projet ? "Relu" : "Vérifié"} le ${libelles.verifie ?? VERIFIE_LE}.`,
@@ -465,7 +465,7 @@ const RESULTATS = {
   interdit: "droits insuffisants",
   introuvable: "dépôt ou Worker introuvable",
   injoignable: "service injoignable",
-  "trop-courte": "valeur du coffre trop courte (32 caractères au moins)",
+  "cle-invalide": "clé du coffre invalide (32 caractères visibles au moins, sans espace ni retour à la ligne)",
   echec: "échec de l'envoi",
 };
 
@@ -666,20 +666,31 @@ const SAISIES_HEYPLEX = [
     projet: "hey-plex",
     verifie: VERIFIE_HEYPLEX,
     etapes: [
-      "Garde ici ce qui signe l'APK : le fichier de clé (.jks) en base64, ses deux mots de passe et l'alias de la clé (heyplex). Le kit ne les envoie nulle part.",
-      "Encode le fichier en base64, sur une seule ligne, et colle le résultat dans le premier champ. PowerShell : [Convert]::ToBase64String([IO.File]::ReadAllBytes(\"C:\\chemin\\heyplex-release.jks\")) | Set-Clipboard. sh : base64 < /chemin/heyplex-release.jks | tr -d '\\n' (utilitaire base64 de ton système : non relu dans une documentation officielle).",
-      "Mot de passe du keystore (storePassword) et mot de passe de la clé (keyPassword) : ils peuvent être identiques.",
-      "Alias de la clé (keyAlias) : heyplex.",
+      "Garde ici ce qui signe l'APK : le fichier de clé (.jks) en base64, ses deux mots de passe et l'alias de la clé (celui choisi à la création du keystore, par exemple heyplex). Le kit ne les envoie nulle part.",
+      "Encode le fichier en base64, sur une seule ligne, avec la commande ci-dessous (remplace le chemin), et colle le résultat dans le premier champ.",
+      "Mot de passe du keystore (storePassword) et mot de passe de la clé (keyPassword) : ils peuvent être identiques. S'il contient un « \\ », il faudra le doubler dans keystore.properties (voir « Construire l'APK »).",
+      "Alias de la clé (keyAlias) : celui choisi à la création du keystore, par exemple heyplex.",
+    ],
+    commandes: [
+      {
+        titre: "PowerShell (le résultat est copié dans le presse-papiers)",
+        lignes: ['[Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\\chemin\\heyplex-release.jks")) | Set-Clipboard'],
+      },
+      {
+        titre: "sh (utilitaire base64 de ton système : non relu dans une documentation officielle)",
+        lignes: ["base64 < /chemin/heyplex-release.jks | tr -d '\\n'"],
+      },
     ],
     attention: [
       "Perdre cette clé empêche de mettre à jour l'app installée : Android refuse une mise à jour signée avec une autre clé, il faudrait désinstaller l'app avant d'installer la nouvelle.",
-      "Le kit ne vérifie que la forme du keystore (base64 lisible, 200 octets au moins) : il n'ouvre pas le fichier et ne teste pas les mots de passe.",
+      "Le kit ne vérifie que la forme du keystore (base64 lisible, de 200 octets à 64 Kio) : il n'ouvre pas le fichier et ne teste pas les mots de passe.",
       "Le kit ne ré-affiche pas ces valeurs (seule la clé de l'API a un bouton « Afficher ») : garde aussi le fichier .jks et les mots de passe dans ton gestionnaire de mots de passe.",
     ],
     sources: [
       ["README du dépôt hey-plex, « Secrets »", README_HEYPLEX],
-      ["Convert.ToBase64String (Microsoft)", "https://learn.microsoft.com/en-us/dotnet/api/system.convert.tobase64string"],
-      ["Set-Clipboard (Microsoft)", "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/set-clipboard"],
+      ["Convert.ToBase64String (Microsoft)", "https://learn.microsoft.com/en-us/dotnet/api/system.convert.tobase64string?view=net-11.0"],
+      ["File.ReadAllBytes (Microsoft)", "https://learn.microsoft.com/en-us/dotnet/api/system.io.file.readallbytes?view=net-11.0"],
+      ["Set-Clipboard (Microsoft)", "https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/set-clipboard?view=powershell-7.6"],
     ],
   },
 ];
@@ -689,8 +700,8 @@ const GUIDE_APK = {
   projet: "hey-plex",
   verifie: VERIFIE_HEYPLEX,
   etapes: [
-    "Prérequis : JDK 21 et SDK Android (le script scripts/setup-android-sdk.sh du dépôt hey-plex l'installe).",
-    "Crée, hors du dépôt, un fichier keystore.properties de quatre lignes : storeFile (le fichier .jks de la clé de signature), storePassword, keyAlias, keyPassword.",
+    "Prérequis, à installer toi-même : JDK 21 et SDK Android. Le script scripts/setup-android-sdk.sh du dépôt hey-plex est du bash qui n'installe que le SDK Android pour Linux : il n'est pas fait pour Windows.",
+    "Crée, hors du dépôt, un fichier keystore.properties de quatre lignes (modèle ci-dessous) : storeFile (le fichier .jks de la clé de signature), storePassword, keyAlias, keyPassword. Pour storeFile, le plus simple est de ranger le .jks à côté de keystore.properties et de n'écrire que son nom : le build cherche un storeFile relatif à côté du fichier.",
     "Dans la fenêtre de commande, à la racine du dépôt, définis trois variables d'environnement : HEYPLEX_API_URL (l'adresse du serveur), HEYPLEX_API_KEY (la clé de l'API : bouton « Afficher » dans le tableau ci-dessous), HEYPLEX_KEYSTORE_PROPERTIES (le chemin du keystore.properties, par l'environnement uniquement). Les deux premières peuvent aussi aller dans local.properties.",
     "Lance Gradle avec les commandes ci-dessous. L'APK sort dans app/build/outputs/apk/release/app-release.apk.",
   ],
@@ -719,12 +730,17 @@ const GUIDE_APK = {
     },
   ],
   attention: [
+    "Dans keystore.properties (format .properties de Java), le caractère « \\ » disparaît ou sert d'échappement : « C:\\Users\\moi\\heyplex-release.jks » deviendrait « C:Usersmoiheyplex-release.jks ». Écris le chemin avec des « / » (C:/chemin/heyplex-release.jks), ou double chaque « \\ », ou n'écris que le nom du .jks rangé à côté du fichier. Même règle pour un mot de passe qui contient « \\ ».",
     "L'APK contient la clé de l'API : ne la partage pas et ne la publie pas. Évite de la taper en clair dans une fenêtre dont l'historique est gardé : local.properties (ignoré par git) convient aussi.",
     "La clé de l'APK doit être celle du secret API_KEY du serveur : si tu en changes, il faut changer les deux et recompiler.",
     "Perdre le keystore empêche de mettre à jour l'app installée : Android refuse une mise à jour signée avec une autre clé, il faudrait désinstaller l'app avant d'installer la nouvelle.",
     "À chaque mise à jour, augmente versionCode dans app/build.gradle.kts : Android refuse d'installer par-dessus un APK dont le versionCode n'est pas strictement supérieur. Le build de release échoue si l'URL, la clé ou le keystore manquent.",
   ],
-  sources: [["README du dépôt hey-plex, « Construire l'APK de release »", README_HEYPLEX]],
+  sources: [
+    ["README du dépôt hey-plex, « Construire l'APK de release »", README_HEYPLEX],
+    ["app/build.gradle.kts du dépôt hey-plex (lecture de keystore.properties)", "https://github.com/Shweepsi/hey-plex/blob/HEAD/app/build.gradle.kts"],
+    ["Properties.load (Oracle, Java 21)", "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Properties.html"],
+  ],
 };
 
 // Ce que chaque app montre en plus du tableau : guides de saisie, explication,
@@ -732,15 +748,18 @@ const GUIDE_APK = {
 const VUES_APP = {
   heywatchlist: {
     saisies: SAISIES,
-    intro:
+    intro: [
       "Les secrets GitHub partent par GitHub CLI (gh), avec le jeton de Connexions : rien à taper, rien à connecter. La clé Android est créée avec Java (keytool) si elle n'existe nulle part.",
+    ],
   },
   heyplex: {
     saisies: SAISIES_HEYPLEX,
     guides: [{ titre: "Construire l'APK", guide: GUIDE_APK }],
     tableOuverte: true,
-    intro:
-      "Le kit range la clé de l'API dans le coffre (il la crée si elle manque) puis l'envoie au serveur, avec le jeton Cloudflare de Connexions, en secret API_KEY. Il ne la remplace jamais une fois en place : l'APK installée ne l'accepterait plus. Si l'APK est déjà installée, range d'abord sa clé dans le coffre (onglet Coffre, dossier HeyPlex, nom HEYPLEX_API_KEY) avant d'envoyer. Le reste ne quitte jamais le coffre.",
+    intro: [
+      "Le kit range la clé de l'API dans le coffre (il la crée si elle manque) puis l'envoie au serveur, avec le jeton Cloudflare de Connexions, en secret API_KEY. Il ne la remplace jamais une fois en place : l'APK installée ne l'accepterait plus. Le reste ne quitte jamais le coffre.",
+      "« En place » veut seulement dire : présente dans le coffre et sur le serveur. Cloudflare ne renvoie jamais la valeur d'un secret : le kit ne peut pas savoir si la clé du coffre est la même que celle du serveur. Si l'APK est déjà installée, range d'abord sa clé dans le coffre (onglet Coffre, dossier HeyPlex, nom HEYPLEX_API_KEY) avant d'envoyer.",
+    ],
   },
 };
 
@@ -819,6 +838,8 @@ function celluleEtat(el) {
 }
 
 function ligneElement(app, el) {
+  // Le serveur a déjà la valeur mais pas le coffre : le kit ne peut pas la retrouver, c'est à la personne de la ranger.
+  const surLeServeurSeulement = el.cleCoffre && !el.local && el.destinations.some((d) => d.type !== "coffre" && d.present);
   const destinations = el.destinations.map((d) => DESTINATIONS[d.type]).join(" et ");
   const actions = [];
   if (el.afficher && el.local) {
@@ -852,6 +873,12 @@ function ligneElement(app, el) {
       {},
       element("div", { texte: ELEMENTS[el.nom] ?? el.nom }),
       element("code", { classe: "discret", texte: el.cleCoffre ? `${el.nom} · coffre : ${el.cleCoffre}` : el.nom }),
+      surLeServeurSeulement
+        ? element("p", {
+            classe: "avertissement",
+            texte: `Le serveur a déjà une clé : range-la dans le coffre (onglet Coffre, dossier ${app.dossier}, nom ${el.cleCoffre}). Le kit n'en créera ni n'en remplacera aucune.`,
+          })
+        : null,
     ),
     element("td", { texte: `${source}, vers ${destinations}${el.conserver ? ". Jamais remplacée" : ""}` }),
     element("td", {}, celluleEtat(el)),
@@ -995,7 +1022,7 @@ function carteGuide(titre, libelles) {
 
 function vueApp(app) {
   const enAttente = app.elements.filter((el) => el.etat === "a-envoyer").length;
-  const vue = VUES_APP[app.id] ?? { saisies: [], intro: "" };
+  const vue = VUES_APP[app.id] ?? { saisies: [], intro: [] };
   const github = githubUtilise(app.acces);
   return element(
     "div",
@@ -1037,7 +1064,7 @@ function vueApp(app) {
           annoncer("");
         }),
       ),
-      element("p", { classe: "discret", texte: vue.intro }),
+      ...vue.intro.map((texte) => element("p", { classe: "discret", texte })),
     ),
     ...vue.saisies.map((saisie) => carteSaisie(app, saisie)),
     ...(vue.guides ?? []).map(({ titre, guide: libelles }) => carteGuide(titre, libelles)),

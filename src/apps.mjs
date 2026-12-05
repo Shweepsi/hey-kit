@@ -24,8 +24,9 @@ const CLOUDFLARE = "https://api.cloudflare.com/client/v4";
 const ALPHABET_CODE = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 
 // Un keystore Android pèse au moins quelques centaines d'octets : en dessous,
-// c'est un reste de copier-coller.
+// c'est un reste de copier-coller. Au-dessus de 64 Kio de texte, ce n'est pas un keystore.
 const KEYSTORE_OCTETS_MIN = 200;
+const KEYSTORE_TEXTE_MAX = 64 * 1024;
 
 // Chaque format sait se tester (`test`), comme une expression régulière.
 export const FORMATS = {
@@ -33,18 +34,22 @@ export const FORMATS = {
   "id-cle-apple": /^[A-Z0-9]{10}$/,
   "jeton-github-fin": /^github_pat_[A-Za-z0-9_]+$/,
   "e-mail": /^[^\s@<>"]{1,64}@[^\s@<>"]{1,190}\.[a-z]{2,24}$/i,
-  // Adresse publique en https, sans identifiants, paramètres ni espaces.
-  "url-https": /^https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?(\/[^\s?#@]*)?$/i,
+  // Adresse publique en https (200 caractères au plus), sans identifiants, paramètres ni espaces.
+  "url-https": /^(?=.{1,200}$)https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?(\/[^\s?#@]*)?$/i,
   // Mot de passe : une ligne, gardé tel quel (les espaces en bout comptent).
   "mot-de-passe": /^(?=.*\S)[^\r\n]{1,256}$/,
   "alias-android": /^[A-Za-z0-9_.-]{1,64}$/,
-  // Fichier keystore en base64 : base64 strict, et assez d'octets une fois décodé.
+  // Fichier keystore en base64 : base64 strict, ni trop petit ni trop gros.
   "keystore-base64": {
     test: (texte) =>
+      texte.length <= KEYSTORE_TEXTE_MAX &&
       texte.length % 4 === 0 &&
       /^[A-Za-z0-9+/]+={0,2}$/.test(texte) &&
       Buffer.from(texte, "base64").length >= KEYSTORE_OCTETS_MIN,
   },
+  // Clé d'API que le Worker accepte (« Bearer <clé> », 32 caractères au moins) :
+  // ASCII visible, sans espace ni fin de ligne. Contrôlée avant l'envoi, pas à la saisie.
+  "cle-api": /^[\x21-\x7E]{32,}$/,
 };
 // Formats dont la valeur n'est pas rognée avant d'être rangée.
 const FORMATS_BRUTS = new Set(["mot-de-passe"]);
@@ -53,7 +58,7 @@ const FORMATS_BRUTS = new Set(["mot-de-passe"]);
 // genere (créé par le kit), keystore (clé Android créée ou reprise), fixe,
 // url-worker (adresse workers.dev du Worker). `cle` : nom de l'entrée dans le
 // dossier de l'app quand il diffère de celui de l'élément (pour saisie et
-// genere). `longueurMin` : une valeur plus courte n'est jamais envoyée.
+// genere). `formatEnvoi` : une valeur qui n'a pas ce format n'est jamais envoyée.
 // Destinations : secret et variable (GitHub), worker (Cloudflare), coffre (local).
 const HEYWATCHLIST = {
   id: "heywatchlist",
@@ -132,7 +137,7 @@ const HEYPLEX = {
     {
       nom: "API_KEY",
       vers: ["coffre", "worker"],
-      source: { type: "genere", genre: "cle-api", conserver: true, cle: "HEYPLEX_API_KEY", longueurMin: 32 },
+      source: { type: "genere", genre: "cle-api", conserver: true, cle: "HEYPLEX_API_KEY", formatEnvoi: "cle-api" },
       afficher: true,
     },
     { nom: "HEYPLEX_API_URL", vers: ["coffre"], source: { type: "saisie", format: "url-https" } },
@@ -358,6 +363,7 @@ export async function etatApp(coffre, id, { fetchFn = fetch } = {}) {
   return {
     id: definition.id,
     nom: definition.nom,
+    dossier: definition.dossier,
     depot: definition.depot,
     worker: definition.worker,
     bundle: definition.bundle,
@@ -525,8 +531,6 @@ export async function envoyerApp(coffre, id, { fetchFn = fetch, outils, remplace
   // Clé Android : créée seulement si aucun de ses éléments n'est déjà sur GitHub.
   const keystore = elementsKeystore(definition);
   if (
-    keystore.length > 0 &&
-    definition.aliasAndroid &&
     distant.github.etat === "ok" &&
     !coffre.present(definition.dossier, "ANDROID_KEYSTORE") &&
     keystore.every((element) => !distant.github.secrets.has(element.nom))
@@ -559,8 +563,8 @@ export async function envoyerApp(coffre, id, { fetchFn = fetch, outils, remplace
         resultats.push({ nom: element.nom, destination: "coffre", resultat: "genere" });
       }
       if (valeur === null) continue;
-      if (valeur.length < (element.source.longueurMin ?? 0)) {
-        resultats.push({ nom: element.nom, destination, resultat: "trop-courte" });
+      if (element.source.formatEnvoi && !FORMATS[element.source.formatEnvoi].test(valeur)) {
+        resultats.push({ nom: element.nom, destination, resultat: "cle-invalide" });
         continue;
       }
       let resultat;

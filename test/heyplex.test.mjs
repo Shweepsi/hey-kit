@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { beforeEach, test } from "node:test";
 import { afficher, app, empreinteAndroid, envoyerApp, etatApp, importerAncien, saisir } from "../src/apps.mjs";
-import { Coffre } from "../src/coffre.mjs";
+import { Coffre, ErreurCoffre } from "../src/coffre.mjs";
 import { creerOutils } from "../src/outils.mjs";
 import { lirePlantages } from "../src/plantages.mjs";
 
@@ -30,6 +30,7 @@ async function fetchFn(url, options = {}) {
   }
   if (url === `${CF}/scripts/heyplex-api/secrets` && methode === "PUT") {
     const { name, text } = JSON.parse(options.body);
+    if (distant.statutPut) return json({ success: false }, distant.statutPut);
     distant.envois.push({ name, text, dansLeCoffre: coffre.present(DOSSIER, "HEYPLEX_API_KEY") });
     distant.worker.add(name);
     return json({ success: true, result: { name } });
@@ -70,6 +71,7 @@ test("sans Cloudflare : aucun appel (GitHub non plus), le coffre seul est connu"
   const etat = await etatApp(coffre, "heyplex", { fetchFn });
   assert.deepEqual(etat.acces, { github: "non-utilise", worker: "incomplet", url: null });
   assert.equal(etat.ancien, false);
+  assert.equal(etat.dossier, "HeyPlex");
   assert.equal(appels.length, 0);
   const par = Object.fromEntries(etat.elements.map((e) => [e.nom, e]));
   assert.deepEqual(Object.keys(par), [
@@ -208,12 +210,63 @@ test("rien n'est créé ni envoyé quand le Worker est illisible, ou qu'il a dé
   assert.deepEqual(ecritures(), []);
 });
 
-test("une clé du coffre trop courte pour le Worker n'est pas envoyée", async () => {
+test("une clé du coffre que le Worker refuserait n'est pas envoyée", async () => {
   await brancherCloudflare();
-  await coffre.ecrire(DOSSIER, "HEYPLEX_API_KEY", { valeur: "courte" });
-  const { resultats } = await envoyerApp(coffre, "heyplex", { fetchFn, outils: outils() });
-  assert.deepEqual(resultats, [{ nom: "API_KEY", destination: "worker", resultat: "trop-courte" }]);
+  // Le Worker lit « Authorization: Bearer <clé> » : au moins 32 caractères visibles, sans espace ni fin de ligne.
+  for (const mauvaise of ["courte", `${CLE}\n`, `${CLE} `, ` ${CLE}`, `${CLE.slice(0, 20)} ${CLE.slice(20)}`, `${CLE.slice(0, 36)}clé!`, `${CLE}\u0000`]) {
+    await coffre.ecrire(DOSSIER, "HEYPLEX_API_KEY", { valeur: mauvaise });
+    const { resultats } = await envoyerApp(coffre, "heyplex", { fetchFn, outils: outils() });
+    assert.deepEqual(resultats, [{ nom: "API_KEY", destination: "worker", resultat: "cle-invalide" }], JSON.stringify(mauvaise));
+    assert.equal(coffre.lire(DOSSIER, "HEYPLEX_API_KEY").valeur, mauvaise, "le coffre n'est pas touché");
+  }
   assert.equal(distant.envois.length, 0);
+  assert.deepEqual(ecritures(), []);
+  // Une clé en base64 (« + », « / », « = ») reste acceptée.
+  const base64 = Buffer.alloc(32, 9).toString("base64");
+  await coffre.ecrire(DOSSIER, "HEYPLEX_API_KEY", { valeur: base64 });
+  const { resultats } = await envoyerApp(coffre, "heyplex", { fetchFn, outils: outils() });
+  assert.deepEqual(resultats, [{ nom: "API_KEY", destination: "worker", resultat: "ok" }]);
+  assert.equal(distant.envois[0].text, base64);
+});
+
+test("envoi refusé par Cloudflare : la clé créée reste dans le coffre, et c'est la même qui part ensuite", async () => {
+  await brancherCloudflare();
+  distant.statutPut = 403;
+  const premier = await envoyerApp(coffre, "heyplex", { fetchFn, outils: outils() });
+  assert.deepEqual(premier.resultats, [
+    { nom: "API_KEY", destination: "coffre", resultat: "genere" },
+    { nom: "API_KEY", destination: "worker", resultat: "interdit" },
+  ]);
+  const cle = coffre.lire(DOSSIER, "HEYPLEX_API_KEY").valeur;
+  assert.match(cle, /^[0-9a-f]{64}$/);
+  assert.equal(distant.worker.has("API_KEY"), false);
+  assert.equal((await etats()).API_KEY.etat, "a-envoyer");
+
+  // Panne du service : même clé, rien de recréé.
+  distant.statutPut = 500;
+  const second = await envoyerApp(coffre, "heyplex", { fetchFn, outils: outils() });
+  assert.deepEqual(second.resultats, [{ nom: "API_KEY", destination: "worker", resultat: "injoignable" }]);
+  assert.equal(coffre.lire(DOSSIER, "HEYPLEX_API_KEY").valeur, cle);
+
+  // Le service répond enfin : c'est la clé du coffre, pas une nouvelle, qui part.
+  distant.statutPut = undefined;
+  const troisieme = await envoyerApp(coffre, "heyplex", { fetchFn, outils: outils() });
+  assert.deepEqual(troisieme.resultats, [{ nom: "API_KEY", destination: "worker", resultat: "ok" }]);
+  assert.deepEqual(distant.envois, [{ name: "API_KEY", text: cle, dansLeCoffre: true }]);
+  assert.equal(coffre.lire(DOSSIER, "HEYPLEX_API_KEY").valeur, cle);
+  assert.equal((await etats()).API_KEY.etat, "en-place");
+});
+
+test("écriture du coffre en échec : rien n'est envoyé", async () => {
+  await brancherCloudflare();
+  coffre.ecrire = async () => {
+    throw new ErreurCoffre("ecriture");
+  };
+  await assert.rejects(envoyerApp(coffre, "heyplex", { fetchFn, outils: outils() }), { code: "ecriture" });
+  assert.equal(distant.envois.length, 0);
+  assert.deepEqual(ecritures(), [], "aucune requête d'écriture vers Cloudflare");
+  assert.equal(coffre.present(DOSSIER, "HEYPLEX_API_KEY"), false);
+  assert.equal(distant.worker.has("API_KEY"), false);
 });
 
 test("les valeurs du coffre seul ne partent nulle part, même sur demande", async () => {
@@ -260,6 +313,11 @@ test("saisie : adresse en https seulement", async () => {
   assert.equal((await url("  https://heyplex-api.exemple.workers.dev  ")).etat, "ok");
   assert.equal(coffre.lire(DOSSIER, "HEYPLEX_API_URL").valeur, "https://heyplex-api.exemple.workers.dev");
   assert.equal((await url("https://api.exemple.fr/heyplex")).etat, "ok");
+  // 200 caractères au plus.
+  const debut = "https://exemple.fr/";
+  assert.equal((await url(debut + "p".repeat(200 - debut.length))).etat, "ok");
+  assert.equal((await url(debut + "p".repeat(201 - debut.length))).etat, "invalide");
+  assert.equal(coffre.lire(DOSSIER, "HEYPLEX_API_URL").valeur.length, 200);
 });
 
 test("saisie : keystore en base64 lisible et assez long", async () => {
@@ -277,6 +335,10 @@ test("saisie : keystore en base64 lisible et assez long", async () => {
   const rangee = coffre.lire(DOSSIER, "HEYPLEX_KEYSTORE_B64");
   assert.equal(rangee.type, "texte");
   assert.equal(rangee.valeur, long);
+  // 64 Kio de texte au plus.
+  assert.equal((await keystore(b64(49152))).etat, "ok", "65 536 caractères");
+  assert.equal((await keystore(b64(49153))).etat, "invalide", "65 540 caractères");
+  assert.equal(coffre.lire(DOSSIER, "HEYPLEX_KEYSTORE_B64").valeur.length, 65536);
 });
 
 test("saisie : mots de passe gardés tels quels, alias simple", async () => {
