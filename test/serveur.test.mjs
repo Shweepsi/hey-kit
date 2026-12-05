@@ -167,6 +167,7 @@ test("parcours : créer, enregistrer une connexion, vérifier, verrouiller", asy
 test("Mes apps : liste, valeurs jamais lisibles sauf le code administrateur", async () => {
   assert.deepEqual((await api("GET", "/api/apps")).json.apps, [
     { id: "heywatchlist", nom: "HeyWatchlist", plantages: true },
+    { id: "heytesla", nom: "Hey Tesla", plantages: false },
     { id: "heyplex", nom: "HeyPlex", plantages: false },
   ]);
   assert.equal((await api("POST", "/api/apps/afficher", { id: "heywatchlist", nom: "CREDENTIALS_KEY" })).json.erreur, "requete-invalide");

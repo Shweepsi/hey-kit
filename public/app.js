@@ -19,7 +19,7 @@ const ERREURS = {
   "keytool-absent": "Java (keytool) introuvable : installe Android Studio, ou un JDK 17 (winget install --id EclipseAdoptium.Temurin.17.JDK -e), puis réessaie.",
   "keytool-echec": "Java n'a pas pu lire ou créer la clé Android.",
   "keystore-mot-de-passe": "Le mot de passe de la clé Android rangé dans le coffre ne correspond pas au fichier de la clé. Rien n'a été modifié : vérifie ANDROID_KEYSTORE_PASSWORD dans l'onglet Coffre.",
-  "keystore-alias": "Le fichier de la clé Android ne contient pas la clé « heywatchlist ». Rien n'a été modifié.",
+  "keystore-alias": "Le fichier de la clé Android ne contient pas la clé de l'app (son alias). Rien n'a été modifié.",
   "keystore-absent": "La clé Android n'est pas dans le coffre : reprends l'ancienne sauvegarde ou lance un envoi.",
   "requete-invalide": "Requête refusée par le kit.",
   session: "Session expirée : relance le kit et ouvre le nouveau lien.",
@@ -400,6 +400,13 @@ const ELEMENTS = {
   HEYPLEX_KEYSTORE_PASSWORD: "Clé Android : mot de passe du keystore",
   HEYPLEX_KEY_PASSWORD: "Clé Android : mot de passe de la clé",
   HEYPLEX_KEY_ALIAS: "Clé Android : alias",
+  APP_KEY: "Clé d'accès de l'app (identique dans l'APK et sur le serveur)",
+  ANDROID_KEYSTORE_B64: "Clé de signature Android",
+  KEYSTORE_PASSWORD: "Clé Android : mot de passe",
+  KEY_ALIAS: "Clé Android : alias",
+  KEY_PASSWORD: "Clé Android : mot de passe de la clé",
+  TESLA_CLIENT_ID: "Application Tesla : Client ID",
+  TESLA_CLIENT_SECRET: "Application Tesla : Client Secret",
 };
 
 // Exemples de forme, affichés tant que la valeur manque.
@@ -473,6 +480,23 @@ const RESULTATS = {
 const PROJET_GOOGLE = "heywatchlist-60448";
 const pageGoogle = (page) => `https://console.developers.google.com/auth/${page}?project=${PROJET_GOOGLE}`;
 const SAISIES = [
+  {
+    titre: "Application Tesla (Hey Tesla)",
+    elements: ["TESLA_CLIENT_ID", "TESLA_CLIENT_SECRET"],
+    liens: [["Ouvrir developer.tesla.com", "https://developer.tesla.com/"]],
+    etapes: [
+      "Connecte-toi avec ton compte Tesla (e-mail vérifié, double authentification activée) et crée une application.",
+      "Allowed origin : https://tesla.cancelotti.fr. Redirect URI : https://tesla.cancelotti.fr/auth/callback.",
+      "Scopes : « Vehicle Information » et « Vehicle Location » seulement : l'app n'envoie aucune commande.",
+      "Dans la facturation du compte développeur, fixe une limite de dépense : le crédit gratuit mensuel ne plafonne pas la facture.",
+      "Copie le Client ID et le Client Secret dans les deux champs ci-dessous.",
+    ],
+    attention: [
+      "Ces étapes viennent du guide de mise en service du dépôt hey-tesla : je ne les ai pas revérifiées sur la documentation Tesla à la date de VERIFIE_LE. Si un libellé a changé, suis la page officielle.",
+      "Le Client Secret ne se colle qu'ici, jamais dans une conversation.",
+    ],
+    sources: [["Fleet API de Tesla", "https://developer.tesla.com/docs/fleet-api"]],
+  },
   {
     titre: "Connexion avec Google",
     elements: ["GOOGLE_WEB_CLIENT_ID", "GOOGLE_IOS_CLIENT_ID"],
@@ -743,17 +767,19 @@ const GUIDE_APK = {
   ],
 };
 
-// Ce que chaque app montre en plus du tableau : guides de saisie, explication,
-// guide de build, tableau ouvert d'office.
+// Explication par défaut (HeyWatchlist, Hey Tesla) : secrets GitHub et clé Android.
+const INTRO_GITHUB = [
+  "Les secrets GitHub partent par GitHub CLI (gh), avec le jeton de Connexions : rien à taper, rien à connecter. La clé Android est créée avec Java (keytool) si elle n'existe nulle part.",
+];
+
+// Les cartes de saisie ne dépendent pas de l'app : une carte s'affiche pour toute
+// app qui attend l'un de ses éléments.
+const TOUTES_SAISIES = [...SAISIES, ...SAISIES_HEYPLEX];
+
+// Ce qu'une app montre en plus des cartes de saisie : explication, guide de build,
+// tableau ouvert d'office. Sans entrée, l'app prend l'explication par défaut.
 const VUES_APP = {
-  heywatchlist: {
-    saisies: SAISIES,
-    intro: [
-      "Les secrets GitHub partent par GitHub CLI (gh), avec le jeton de Connexions : rien à taper, rien à connecter. La clé Android est créée avec Java (keytool) si elle n'existe nulle part.",
-    ],
-  },
   heyplex: {
-    saisies: SAISIES_HEYPLEX,
     guides: [{ titre: "Construire l'APK", guide: GUIDE_APK }],
     tableOuverte: true,
     intro: [
@@ -1022,7 +1048,7 @@ function carteGuide(titre, libelles) {
 
 function vueApp(app) {
   const enAttente = app.elements.filter((el) => el.etat === "a-envoyer").length;
-  const vue = VUES_APP[app.id] ?? { saisies: [], intro: [] };
+  const vue = VUES_APP[app.id] ?? { intro: INTRO_GITHUB };
   const github = githubUtilise(app.acces);
   return element(
     "div",
@@ -1066,9 +1092,11 @@ function vueApp(app) {
       ),
       ...vue.intro.map((texte) => element("p", { classe: "discret", texte })),
     ),
-    ...vue.saisies.map((saisie) => carteSaisie(app, saisie)),
+    ...TOUTES_SAISIES.filter((saisie) => saisie.elements.some((nom) => app.elements.some((el) => el.nom === nom))).map((saisie) =>
+      carteSaisie(app, saisie),
+    ),
     ...(vue.guides ?? []).map(({ titre, guide: libelles }) => carteGuide(titre, libelles)),
-    app.ancien && !app.keystore ? carteReprise(app) : null,
+    app.keystore || !app.ancien ? null : carteReprise(app),
     element(
       "details",
       { classe: "carte guide", open: vue.tableOuverte },

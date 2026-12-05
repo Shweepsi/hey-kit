@@ -48,7 +48,7 @@ dans l'app Claude pour Windows, puis « Installer l'app »).
 | Page | Rôle |
 | --- | --- |
 | Connexions | GitHub, Cloudflare, Apple, Google (Firebase), TMDB : guide pas à pas, saisie, vérification en lecture seule. |
-| Mes apps | HeyWatchlist : ce que GitHub (secrets, variables) et le Worker attendent, envoi de ce qui manque, création des clés internes, guides Google et Apple pour le reste. HeyPlex : clé d'API envoyée au Worker, valeurs de build de l'APK gardées dans le coffre, guide pour la construire. |
+| Mes apps | HeyWatchlist et Hey Tesla : ce que GitHub (secrets, variables) et le Worker attendent, envoi de ce qui manque, création des clés internes, guides Google et Apple pour le reste. HeyPlex : clé d'API envoyée au Worker, valeurs de build de l'APK gardées dans le coffre, guide pour la construire. |
 | Plantages | Plantages Crashlytics de HeyWatchlist, lus dans l'export BigQuery, et rapport sans secret à copier pour Claude. |
 | Coffre | Liste des clés par dossier (sans les valeurs), ajout, remplacement, suppression. |
 | Réglages | Emplacement du coffre, changement du mot de passe maître. |

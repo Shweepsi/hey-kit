@@ -34,6 +34,8 @@ export const FORMATS = {
   "id-cle-apple": /^[A-Z0-9]{10}$/,
   "jeton-github-fin": /^github_pat_[A-Za-z0-9_]+$/,
   "e-mail": /^[^\s@<>"]{1,64}@[^\s@<>"]{1,190}\.[a-z]{2,24}$/i,
+  // Identifiants Tesla : le format exact n'est pas documenté, on refuse seulement le vide et les espaces.
+  "valeur-simple": /^\S{8,300}$/,
   // Adresse publique en https (200 caractères au plus), sans identifiants, paramètres ni espaces.
   "url-https": /^(?=.{1,200}$)https:\/\/[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?(\/[^\s?#@]*)?$/i,
   // Mot de passe : une ligne, gardé tel quel (les espaces en bout comptent).
@@ -123,6 +125,29 @@ const HEYWATCHLIST = {
   ],
 };
 
+// Hey Tesla : suivi des recharges (Worker + APK WebView). La clé APP_KEY doit être
+// identique dans l'APK (secret GitHub) et sur le Worker, sinon l'app est refusée.
+const HEYTESLA = {
+  id: "heytesla",
+  nom: "Hey Tesla",
+  dossier: "HeyTesla",
+  depot: "Shweepsi/hey-tesla",
+  worker: "hey-tesla",
+  bundle: "fr.cancelotti.heytesla",
+  aliasAndroid: "heytesla",
+  elements: [
+    // CI : APK signé (workflow « Android APK »)
+    { nom: "APP_KEY", vers: ["secret", "worker"], source: { type: "genere", genre: "cle32" } },
+    { nom: "ANDROID_KEYSTORE_B64", vers: ["secret"], source: { type: "keystore", cle: "ANDROID_KEYSTORE" } },
+    { nom: "KEYSTORE_PASSWORD", vers: ["secret"], source: { type: "keystore", cle: "ANDROID_KEYSTORE_PASSWORD" } },
+    { nom: "KEY_ALIAS", vers: ["secret"], source: { type: "fixe", valeur: "heytesla" } },
+    { nom: "KEY_PASSWORD", vers: ["secret"], source: { type: "keystore", cle: "ANDROID_KEYSTORE_PASSWORD" } },
+    // Worker : application Tesla (developer.tesla.com)
+    { nom: "TESLA_CLIENT_ID", vers: ["worker"], source: { type: "saisie", format: "valeur-simple" } },
+    { nom: "TESLA_CLIENT_SECRET", vers: ["worker"], source: { type: "saisie", format: "valeur-simple" } },
+  ],
+};
+
 // HeyPlex : app Android privée à un seul utilisateur, sans CI ni secret sur
 // GitHub. Son Worker n'attend qu'un secret, la clé d'API, la même que celle
 // compilée dans l'APK : la remplacer casserait l'APK installée. Le reste (adresse,
@@ -148,7 +173,7 @@ const HEYPLEX = {
   ],
 };
 
-export const APPS = Object.freeze([HEYWATCHLIST, HEYPLEX]);
+export const APPS = Object.freeze([HEYWATCHLIST, HEYTESLA, HEYPLEX]);
 export const app = (id) => APPS.find((item) => item.id === id) ?? null;
 
 function exigerApp(id) {
@@ -551,11 +576,17 @@ export async function envoyerApp(coffre, id, { fetchFn = fetch, outils, remplace
   for (const element of definition.elements) {
     const conserver = element.source.conserver || element.source.type === "keystore";
     let valeur = valeurLocale(coffre, definition, element, distant);
+    // Valeur à créer alors qu'une destination en a déjà une autre : toutes reçoivent
+    // la nouvelle, sinon elles divergent (APP_KEY de l'APK et du Worker). Le coffre
+    // n'est pas une destination d'envoi : il ne compte pas ici.
+    const destinations = element.vers.filter((d) => d !== "coffre").map((d) => presentA(d, element, distant, valeur));
+    const toutRenouveler =
+      valeur === null && element.source.type === "genere" && !conserver && !destinations.includes(null) && destinations.includes(false);
     for (const destination of element.vers) {
       if (destination === "coffre") continue;
       const present = presentA(destination, element, distant, valeur);
       if (present === null) continue;
-      if (present && (conserver || !aRemplacer.has(element.nom))) continue;
+      if (present && (conserver || !(aRemplacer.has(element.nom) || toutRenouveler))) continue;
       if (valeur === null && element.source.type === "genere") {
         valeur = nouvelleValeur(element.source.genre);
         // Rangée avant l'envoi : une coupure entre les deux ne la perd pas.

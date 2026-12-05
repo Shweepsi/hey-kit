@@ -1,8 +1,8 @@
 # Journal des versions
 
-## 0.7.0 — 2026-12-05
+## 0.8.0 — 2026-12-05
 
-- Mes apps : HeyPlex, deuxième app prise en charge (Worker `heyplex-api`, aucun
+- Mes apps : HeyPlex, troisième app prise en charge (Worker `heyplex-api`, aucun
   secret sur GitHub). La clé d'API, rangée dans le coffre sous `HEYPLEX_API_KEY`
   (dossier HeyPlex), part au Worker en secret `API_KEY`. Le kit la crée si elle
   manque (64 caractères hexadécimaux, rangée dans le coffre avant l'envoi), le
@@ -23,8 +23,23 @@
   sur le « \ » des chemins Windows dans `keystore.properties`.
 - Modèle des apps : destination locale `coffre`, et nom dans le coffre
   différent du secret (`cle`). Une app sans secret ni variable GitHub ne lit
-  plus GitHub. Plantages, ancienne sauvegarde et empreinte SHA-1 restent
-  propres à HeyWatchlist : refus codé pour les autres apps.
+  plus GitHub. Plantages et ancienne sauvegarde restent propres à
+  HeyWatchlist, l'empreinte SHA-1 aux apps qui ont une clé Android : refus codé
+  pour les autres.
+
+## 0.7.0 — 2026-12-05
+
+- Mes apps : Hey Tesla (suivi des recharges). Le kit crée `APP_KEY` et l'envoie
+  au même moment à l'APK (secret GitHub) et au Worker `hey-tesla` : si une seule
+  des deux destinations en avait une, les deux reçoivent la nouvelle, sinon l'app
+  serait refusée. Il crée aussi la clé de signature Android (alias `heytesla`)
+  et envoie `ANDROID_KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` et
+  `KEY_PASSWORD`. Le Client ID et le Client Secret de l'application Tesla se
+  saisissent dans la page et partent au Worker.
+- Le guide Tesla reprend le guide de mise en service du dépôt hey-tesla : il
+  n'a pas été revérifié sur la documentation Tesla (écrit dans le guide).
+- Les cartes de saisie ne s'affichent que pour l'app qui les utilise, et la
+  reprise de l'ancienne sauvegarde seulement pour HeyWatchlist.
 
 ## 0.6.0 — 2026-11-30
 

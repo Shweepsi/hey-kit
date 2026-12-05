@@ -210,6 +210,54 @@ test("rien n'est créé ni envoyé quand le Worker est illisible, ou qu'il a dé
   assert.deepEqual(ecritures(), []);
 });
 
+// Hey Tesla renouvelle APP_KEY partout quand une seule destination l'a (toutRenouveler).
+// Pour HeyPlex, remplacer la clé casserait l'APK installée : aucune des situations
+// ci-dessous ne doit la créer, la remplacer ni la renvoyer à tort, avec ou sans « remplacer ».
+for (const remplacer of [[], ["API_KEY"]]) {
+  const suffixe = remplacer.length > 0 ? " (avec remplacer)" : "";
+
+  test(`jamais renouvelée : coffre vide, Worker qui l'a déjà${suffixe}`, async () => {
+    await brancherCloudflare();
+    distant.worker.add("API_KEY");
+    const { resultats } = await envoyerApp(coffre, "heyplex", { fetchFn, outils: outils(), remplacer });
+    assert.deepEqual(resultats, [], "rien de créé, rien d'envoyé");
+    assert.equal(coffre.present(DOSSIER, "HEYPLEX_API_KEY"), false, "aucune clé créée dans le coffre");
+    assert.deepEqual(ecritures(), []);
+  });
+
+  test(`jamais renouvelée : dans le coffre seulement, la même clé part et reste${suffixe}`, async () => {
+    await brancherCloudflare();
+    await coffre.ecrire(DOSSIER, "HEYPLEX_API_KEY", { valeur: CLE });
+    const { resultats } = await envoyerApp(coffre, "heyplex", { fetchFn, outils: outils(), remplacer });
+    assert.deepEqual(resultats, [{ nom: "API_KEY", destination: "worker", resultat: "ok" }], "aucune nouvelle clé");
+    assert.deepEqual(distant.envois, [{ name: "API_KEY", text: CLE, dansLeCoffre: true }]);
+    assert.equal(coffre.lire(DOSSIER, "HEYPLEX_API_KEY").valeur, CLE);
+  });
+
+  test(`jamais renouvelée : des deux côtés, rien ne bouge${suffixe}`, async () => {
+    await brancherCloudflare();
+    await coffre.ecrire(DOSSIER, "HEYPLEX_API_KEY", { valeur: CLE });
+    distant.worker.add("API_KEY");
+    const { resultats } = await envoyerApp(coffre, "heyplex", { fetchFn, outils: outils(), remplacer });
+    assert.deepEqual(resultats, []);
+    assert.deepEqual(ecritures(), []);
+    assert.equal(coffre.lire(DOSSIER, "HEYPLEX_API_KEY").valeur, CLE);
+  });
+
+  test(`jamais renouvelée : Worker illisible, rien n'est créé ni envoyé${suffixe}`, async () => {
+    await brancherCloudflare();
+    distant.workerAbsent = true;
+    let resultat = await envoyerApp(coffre, "heyplex", { fetchFn, outils: outils(), remplacer });
+    assert.deepEqual(resultat.resultats, []);
+    assert.equal(coffre.present(DOSSIER, "HEYPLEX_API_KEY"), false);
+    await coffre.ecrire(DOSSIER, "HEYPLEX_API_KEY", { valeur: CLE });
+    resultat = await envoyerApp(coffre, "heyplex", { fetchFn, outils: outils(), remplacer });
+    assert.deepEqual(resultat.resultats, []);
+    assert.equal(coffre.lire(DOSSIER, "HEYPLEX_API_KEY").valeur, CLE);
+    assert.deepEqual(ecritures(), []);
+  });
+}
+
 test("une clé du coffre que le Worker refuserait n'est pas envoyée", async () => {
   await brancherCloudflare();
   // Le Worker lit « Authorization: Bearer <clé> » : au moins 32 caractères visibles, sans espace ni fin de ligne.
@@ -393,7 +441,10 @@ test("plantages, ancienne sauvegarde et empreinte SHA-1 : refus codé, sans plan
   await assert.rejects(empreinteAndroid(coffre, "heyplex", { outils: outils() }), { code: "verrouille" });
 });
 
-test("les deux apps sont définies, HeyWatchlist inchangée", async () => {
+test("les trois apps sont définies, HeyWatchlist et Hey Tesla inchangées", async () => {
+  // APP_KEY de Hey Tesla reste renouvelable (non conservée) ; la clé de HeyPlex ne l'est jamais.
+  assert.equal(app("heytesla").elements.find((e) => e.nom === "APP_KEY").source.conserver, undefined);
+  assert.equal(app("heyplex").elements.find((e) => e.nom === "API_KEY").source.conserver, true);
   assert.equal(app("heyplex").worker, "heyplex-api");
   assert.equal(app("heyplex").dossier, "HeyPlex");
   assert.equal(app("heyplex").depot, "Shweepsi/hey-plex");
