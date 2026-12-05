@@ -1,5 +1,19 @@
 # Journal des versions
 
+## 0.7.0 — 2026-12-05
+
+- Mes apps : Hey Tesla (suivi des recharges). Le kit crée `APP_KEY` et l'envoie
+  au même moment à l'APK (secret GitHub) et au Worker `hey-tesla` : si une seule
+  des deux destinations en avait une, les deux reçoivent la nouvelle, sinon l'app
+  serait refusée. Il crée aussi la clé de signature Android (alias `heytesla`)
+  et envoie `ANDROID_KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` et
+  `KEY_PASSWORD`. Le Client ID et le Client Secret de l'application Tesla se
+  saisissent dans la page et partent au Worker.
+- Le guide Tesla reprend le guide de mise en service du dépôt hey-tesla : il
+  n'a pas été revérifié sur la documentation Tesla (écrit dans le guide).
+- Les cartes de saisie ne s'affichent que pour l'app qui les utilise, et la
+  reprise de l'ancienne sauvegarde seulement pour HeyWatchlist.
+
 ## 0.6.0 — 2026-11-30
 
 - Mes apps, HeyWatchlist : `DEMO_CODE`, le code de démonstration que les
