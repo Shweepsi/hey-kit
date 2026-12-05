@@ -1,6 +1,6 @@
 # hey-kit
 
-Kit local pour configurer les apps (HeyWatchlist, hey-stream, hey-cut…) : un
+Kit local pour configurer les apps (HeyWatchlist, HeyPlex, hey-stream, hey-cut…) : un
 coffre chiffré pour toutes les clés, et une page web qui guide pas à pas.
 
 Tout tourne sur ton PC. La page n'est servie que sur `127.0.0.1`, le coffre ne
@@ -48,7 +48,7 @@ dans l'app Claude pour Windows, puis « Installer l'app »).
 | Page | Rôle |
 | --- | --- |
 | Connexions | GitHub, Cloudflare, Apple, Google (Firebase), TMDB : guide pas à pas, saisie, vérification en lecture seule. |
-| Mes apps | Pour HeyWatchlist et Hey Tesla : ce que GitHub (secrets, variables) et le Worker attendent, envoi de ce qui manque, création des clés internes, guides Google et Apple pour le reste. |
+| Mes apps | HeyWatchlist et Hey Tesla : ce que GitHub (secrets, variables) et le Worker attendent, envoi de ce qui manque, création des clés internes, guides Google et Apple pour le reste. HeyPlex : clé d'API envoyée au Worker, valeurs de build de l'APK gardées dans le coffre, guide pour la construire. |
 | Plantages | Plantages Crashlytics de HeyWatchlist, lus dans l'export BigQuery, et rapport sans secret à copier pour Claude. |
 | Coffre | Liste des clés par dossier (sans les valeurs), ajout, remplacement, suppression. |
 | Réglages | Emplacement du coffre, changement du mot de passe maître. |
@@ -58,13 +58,14 @@ dans l'app Claude pour Windows, puis « Installer l'app »).
 chiffre les secrets GitHub avec le jeton du coffre (aucune connexion `gh` à
 faire), et, seulement pour créer une clé de signature Android, Java (`keytool`,
 fourni avec Android Studio ou un JDK). Une valeur dont dépend l'existant (clé
-Android, clé des réglages admin, phrase des certificats iOS) n'est jamais
-remplacée une fois en place. Le bouton « Reprendre l'ancienne sauvegarde »
+Android, clé des réglages admin, phrase des certificats iOS, clé d'API de
+HeyPlex) n'est jamais remplacée une fois en place. Le bouton « Reprendre l'ancienne sauvegarde »
 récupère ce que les anciens scripts PowerShell ont laissé dans
 `~/HeyWatchlist-secrets`, sans rien effacer.
 
 Les guides citent la documentation officielle de chaque service et la date à
-laquelle ils ont été relus.
+laquelle ils ont été relus (pour construire l'APK de HeyPlex : le README du
+dépôt hey-plex, qui décrit son build).
 
 ## Développement
 

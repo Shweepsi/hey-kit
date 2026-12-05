@@ -1,5 +1,32 @@
 # Journal des versions
 
+## 0.8.0 — 2026-12-05
+
+- Mes apps : HeyPlex, troisième app prise en charge (Worker `heyplex-api`, aucun
+  secret sur GitHub). La clé d'API, rangée dans le coffre sous `HEYPLEX_API_KEY`
+  (dossier HeyPlex), part au Worker en secret `API_KEY`. Le kit la crée si elle
+  manque (64 caractères hexadécimaux, rangée dans le coffre avant l'envoi), le
+  bouton « Afficher » la montre pour les builds locaux, elle n'est jamais
+  remplacée une fois en place (l'APK installée ne l'accepterait plus) et jamais
+  envoyée si le Worker la refuserait (moins de 32 caractères, espace, fin de
+  ligne ou caractère non ASCII). « En place » veut seulement dire présente des
+  deux côtés : Cloudflare ne renvoie pas les secrets, le kit ne peut pas
+  comparer la clé du coffre à celle du Worker.
+- Valeurs gardées dans le coffre seulement, sans rien envoyer :
+  `HEYPLEX_API_URL` (https seulement, 200 caractères au plus, l'adresse lue
+  chez Cloudflare est proposée), `HEYPLEX_KEYSTORE_B64` (base64 lisible, de
+  200 octets à 64 Kio), `HEYPLEX_KEYSTORE_PASSWORD`, `HEYPLEX_KEY_PASSWORD`,
+  `HEYPLEX_KEY_ALIAS`.
+- Guide « Construire l'APK » : variables lues par Gradle et commandes
+  PowerShell et sh, sans aucune valeur, avec les avertissements du dépôt
+  hey-plex (la clé est dans l'APK, keystore perdu = désinstaller) et celui
+  sur le « \ » des chemins Windows dans `keystore.properties`.
+- Modèle des apps : destination locale `coffre`, et nom dans le coffre
+  différent du secret (`cle`). Une app sans secret ni variable GitHub ne lit
+  plus GitHub. Plantages et ancienne sauvegarde restent propres à
+  HeyWatchlist, l'empreinte SHA-1 aux apps qui ont une clé Android : refus codé
+  pour les autres.
+
 ## 0.7.0 — 2026-12-05
 
 - Mes apps : Hey Tesla (suivi des recharges). Le kit crée `APP_KEY` et l'envoie

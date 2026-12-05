@@ -370,6 +370,21 @@ a {
   word-break: normal;
 }
 
+/* Commandes à copier dans les guides. */
+.commande {
+  margin: 4px 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--bord);
+  background: var(--champ);
+  overflow-x: auto;
+}
+
+.commande code {
+  white-space: pre;
+  word-break: normal;
+}
+
 .libelle-etat {
   display: flex;
   align-items: center;
