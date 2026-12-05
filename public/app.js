@@ -19,7 +19,7 @@ const ERREURS = {
   "keytool-absent": "Java (keytool) introuvable : installe Android Studio, ou un JDK 17 (winget install --id EclipseAdoptium.Temurin.17.JDK -e), puis réessaie.",
   "keytool-echec": "Java n'a pas pu lire ou créer la clé Android.",
   "keystore-mot-de-passe": "Le mot de passe de la clé Android rangé dans le coffre ne correspond pas au fichier de la clé. Rien n'a été modifié : vérifie ANDROID_KEYSTORE_PASSWORD dans l'onglet Coffre.",
-  "keystore-alias": "Le fichier de la clé Android ne contient pas la clé « heywatchlist ». Rien n'a été modifié.",
+  "keystore-alias": "Le fichier de la clé Android ne contient pas la clé attendue (alias). Rien n'a été modifié.",
   "keystore-absent": "La clé Android n'est pas dans le coffre : reprends l'ancienne sauvegarde ou lance un envoi.",
   "requete-invalide": "Requête refusée par le kit.",
   session: "Session expirée : relance le kit et ouvre le nouveau lien.",
@@ -357,6 +357,8 @@ const ELEMENTS = {
   CLOUDFLARE_API_TOKEN: "Jeton Cloudflare (déploiement du serveur)",
   CLOUDFLARE_ACCOUNT_ID: "Compte Cloudflare",
   HEYWATCHLIST_API_URL: "Adresse du serveur, inscrite dans les apps",
+  HEYPLEX_API_URL: "Adresse du serveur, compilée dans l'APK",
+  API_KEY: "Clé d'API, compilée dans l'APK et vérifiée par le serveur",
   ASC_KEY_ID: "Clé App Store Connect : Key ID",
   ASC_ISSUER_ID: "Clé App Store Connect : Issuer ID",
   ASC_KEY_P8: "Clé App Store Connect : fichier .p8",
@@ -876,8 +878,11 @@ function vueApp(app) {
           "Les secrets GitHub partent par GitHub CLI (gh), avec le jeton de Connexions : rien à taper, rien à connecter. La clé Android est créée avec Java (keytool) si elle n'existe nulle part.",
       }),
     ),
-    ...SAISIES.map((saisie) => carteSaisie(app, saisie)),
-    app.keystore ? null : carteReprise(app),
+    // Seules les saisies dont l'app attend les valeurs.
+    ...SAISIES.filter((saisie) => saisie.elements.some((nom) => app.elements.some((el) => el.nom === nom))).map((saisie) =>
+      carteSaisie(app, saisie),
+    ),
+    app.reprise && !app.keystore ? carteReprise(app) : null,
     element(
       "details",
       { classe: "carte guide" },

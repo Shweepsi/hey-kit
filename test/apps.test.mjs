@@ -9,7 +9,9 @@ import { afficher, empreinteAndroid, envoyerApp, etatApp, importerAncien, saisir
 import { Coffre } from "../src/coffre.mjs";
 import { creerOutils } from "../src/outils.mjs";
 
-const DEPOT = "https://api.github.com/repos/Shweepsi/hey-torrent-native/actions";
+// Tous les dépôts et Workers simulés pareil (HeyWatchlist, HeyPlex).
+const DEPOT = /^https:\/\/api\.github\.com\/repos\/Shweepsi\/[a-z-]+\/actions/;
+const WORKER = /\/scripts\/[a-z-]+\/secrets$/;
 const CF = "https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/workers";
 const b64 = (texte) => Buffer.from(texte).toString("base64");
 const p8 = () => generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey.export({ type: "pkcs8", format: "pem" });
@@ -24,20 +26,20 @@ async function fetchFn(url, options = {}) {
   const methode = options.method ?? "GET";
   appels.push(`${methode} ${url}`);
   const json = (corps, status = 200) => new Response(JSON.stringify(corps), { status });
-  if (url.startsWith(`${DEPOT}/secrets`)) return json({ secrets: [...distant.secrets].map((name) => ({ name })) });
-  if (url.startsWith(`${DEPOT}/variables`) && methode === "GET") {
+  if (new RegExp(`${DEPOT.source}/secrets`).test(url)) return json({ secrets: [...distant.secrets].map((name) => ({ name })) });
+  if (new RegExp(`${DEPOT.source}/variables`).test(url) && methode === "GET") {
     return json({ variables: [...distant.variables].map(([name, value]) => ({ name, value })) });
   }
-  if (url.startsWith(`${DEPOT}/variables`)) {
+  if (new RegExp(`${DEPOT.source}/variables`).test(url)) {
     const { name, value } = JSON.parse(options.body);
     distant.variables.set(name, value);
     return new Response(null, { status: methode === "POST" ? 201 : 204 });
   }
-  if (url === `${CF}/scripts/heywatchlist-api/secrets` && methode === "GET") {
+  if (url.startsWith(CF) && WORKER.test(url) && methode === "GET") {
     if (distant.workerAbsent) return json({ success: false }, 404);
     return json({ success: true, result: [...distant.worker].map((name) => ({ name, type: "secret_text" })) });
   }
-  if (url === `${CF}/scripts/heywatchlist-api/secrets` && methode === "PUT") {
+  if (url.startsWith(CF) && WORKER.test(url) && methode === "PUT") {
     const { name, text } = JSON.parse(options.body);
     distant.worker.add(name);
     distant.valeursWorker.set(name, text);
@@ -171,7 +173,7 @@ test("une variable à la mauvaise valeur est corrigée", async () => {
   assert.equal(etat.elements.find((e) => e.nom === "MATCH_GIT_URL").etat, "a-envoyer");
   await envoyerApp(coffre, "heywatchlist", { fetchFn, outils: outils() });
   assert.equal(distant.variables.get("MATCH_GIT_URL"), "https://github.com/Shweepsi/heywatchlist-certificates.git");
-  assert.ok(appels.includes(`PATCH ${DEPOT}/variables/MATCH_GIT_URL`));
+  assert.ok(appels.includes(`PATCH https://api.github.com/repos/Shweepsi/hey-torrent-native/actions/variables/MATCH_GIT_URL`));
 });
 
 test("sans gh ni keytool : échec typé, rien de cassé", async () => {
@@ -292,4 +294,24 @@ test("keytool en échec : cause reconnue, ou sa ligne d'erreur sans secret", asy
   const sha1 = Array.from({ length: 20 }, () => "0F").join(":");
   const { sha1: lue } = await empreinteAndroid(coffre, "heywatchlist", { outils: keytoolQuiRepond(0, `\t SHA1 : ${sha1}\n`) });
   assert.equal(lue, sha1);
+});
+
+test("HeyPlex : clé d'API créée par le kit, envoyée au Worker ET à GitHub même si le Worker en a une", async () => {
+  await remplirCommun();
+  distant.worker.add("API_KEY"); // ancienne clé, illisible : on la remplace
+  const avant = await etatApp(coffre, "heyplex", { fetchFn });
+  assert.equal(avant.acces.url, "https://heyplex-api.exemple.workers.dev");
+  assert.equal(avant.reprise, false);
+  const { resultats } = await envoyerApp(coffre, "heyplex", { fetchFn, outils: outils() });
+  assert.ok(resultats.every((r) => ["ok", "genere"].includes(r.resultat)), JSON.stringify(resultats));
+  const cle = coffre.lire("HeyPlex", "API_KEY").valeur;
+  assert.equal(distant.valeursWorker.get("API_KEY"), cle);
+  assert.equal(distant.valeursGithub.get("API_KEY"), cle);
+  assert.equal(distant.valeursGithub.get("HEYPLEX_API_URL"), "https://heyplex-api.exemple.workers.dev");
+  assert.equal(distant.valeursGithub.get("ANDROID_KEY_ALIAS"), "heyplex");
+  assert.ok(distant.secrets.has("ANDROID_KEYSTORE_BASE64"));
+  // Second envoi : tout est en place, rien ne repart.
+  appels = [];
+  const second = await envoyerApp(coffre, "heyplex", { fetchFn, outils: outils() });
+  assert.deepEqual(second.resultats, []);
 });

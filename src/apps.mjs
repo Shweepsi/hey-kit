@@ -94,7 +94,27 @@ const HEYWATCHLIST = {
   ],
 };
 
-export const APPS = Object.freeze([HEYWATCHLIST]);
+// HeyPlex : app Android privée (un seul utilisateur), APK signée par la CI.
+// La clé d'API est compilée dans l'APK et vérifiée par le Worker (`API_KEY`).
+const HEYPLEX = {
+  id: "heyplex",
+  nom: "HeyPlex",
+  dossier: "HeyPlex",
+  depot: "Shweepsi/hey-plex",
+  worker: "heyplex-api",
+  bundle: "app.heyplex",
+  aliasAndroid: "heyplex",
+  elements: [
+    { nom: "HEYPLEX_API_URL", vers: ["secret"], source: { type: "url-worker" } },
+    { nom: "API_KEY", vers: ["worker", "secret"], source: { type: "genere", genre: "cle32" } },
+    { nom: "ANDROID_KEYSTORE_BASE64", vers: ["secret"], source: { type: "keystore", cle: "ANDROID_KEYSTORE" } },
+    { nom: "ANDROID_KEYSTORE_PASSWORD", vers: ["secret"], source: { type: "keystore", cle: "ANDROID_KEYSTORE_PASSWORD" } },
+    { nom: "ANDROID_KEY_ALIAS", vers: ["secret"], source: { type: "fixe", valeur: "heyplex" } },
+    { nom: "ANDROID_KEY_PASSWORD", vers: ["secret"], source: { type: "keystore", cle: "ANDROID_KEYSTORE_PASSWORD" } },
+  ],
+};
+
+export const APPS = Object.freeze([HEYWATCHLIST, HEYPLEX]);
 export const app = (id) => APPS.find((item) => item.id === id) ?? null;
 
 function exigerApp(id) {
@@ -301,6 +321,7 @@ export async function etatApp(coffre, id, { fetchFn = fetch } = {}) {
     acces: resumeDistant(distant),
     elements: etatElements(coffre, definition, distant),
     keystore: coffre.present(definition.dossier, "ANDROID_KEYSTORE"),
+    reprise: Boolean(definition.ancien),
   };
 }
 
@@ -478,16 +499,29 @@ export async function envoyerApp(coffre, id, { fetchFn = fetch, outils, remplace
   for (const element of definition.elements) {
     const conserver = element.source.conserver || element.source.type === "keystore";
     let valeur = valeurLocale(coffre, definition, element, distant);
+    // Valeur créée maintenant : elle part partout, même là où une ancienne
+    // (illisible) est en place, sinon les destinations ne s'accordent plus.
+    let nouvelle = false;
+    const creer = async () => {
+      valeur = nouvelleValeur(element.source.genre);
+      nouvelle = true;
+      // Rangée avant l'envoi : une coupure entre les deux ne la perd pas.
+      await coffre.ecrire(definition.dossier, element.nom, { type: "texte", valeur });
+      resultats.push({ nom: element.nom, destination: "coffre", resultat: "genere" });
+    };
+    if (
+      valeur === null &&
+      element.source.type === "genere" &&
+      !conserver &&
+      element.vers.some((destination) => presentA(destination, element, distant, null) === false)
+    ) {
+      await creer();
+    }
     for (const destination of element.vers) {
       const present = presentA(destination, element, distant, valeur);
       if (present === null) continue;
-      if (present && (conserver || !aRemplacer.has(element.nom))) continue;
-      if (valeur === null && element.source.type === "genere") {
-        valeur = nouvelleValeur(element.source.genre);
-        // Rangée avant l'envoi : une coupure entre les deux ne la perd pas.
-        await coffre.ecrire(definition.dossier, element.nom, { type: "texte", valeur });
-        resultats.push({ nom: element.nom, destination: "coffre", resultat: "genere" });
-      }
+      if (present && !nouvelle && (conserver || !aRemplacer.has(element.nom))) continue;
+      if (valeur === null && element.source.type === "genere") await creer();
       if (valeur === null) continue;
       let resultat;
       if (destination === "worker") resultat = await ecrireSecretWorker(definition, cloudflare, element.nom, valeur, fetchFn);

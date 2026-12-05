@@ -1,5 +1,16 @@
 # Journal des versions
 
+## 0.7.0 — 2026-12-05
+
+- Mes apps : HeyPlex (`Shweepsi/hey-plex`, Worker `heyplex-api`). Le kit crée
+  la clé de signature Android et la clé d'API, puis envoie à GitHub ce que la
+  CI attend pour compiler l'APK signée (adresse du serveur, clé d'API, clé
+  Android), et la clé d'API au Worker.
+- Une valeur créée par le kit part à toutes ses destinations, même là où une
+  ancienne valeur illisible est en place : le serveur et l'APK gardent la même.
+- Une app ne montre que ses propres saisies, et la reprise des anciens scripts
+  seulement pour HeyWatchlist.
+
 ## 0.6.0 — 2026-11-30
 
 - Mes apps, HeyWatchlist : `DEMO_CODE`, le code de démonstration que les
