@@ -148,10 +148,10 @@ const HEYTESLA = {
   ],
 };
 
-// HeyPlex : app Android privée à un seul utilisateur, sans CI ni secret sur
-// GitHub. Son Worker n'attend qu'un secret, la clé d'API, la même que celle
-// compilée dans l'APK : la remplacer casserait l'APK installée. Le reste (adresse,
-// clé de signature) ne sert qu'à construire l'APK : il reste dans le coffre.
+// HeyPlex : app Android privée à un seul utilisateur. Son Worker n'attend qu'un
+// secret, la clé d'API, la même que celle compilée dans l'APK : la remplacer
+// casserait l'APK installée. Tout part aussi en secrets du dépôt privé hey-plex,
+// sous les mêmes noms, pour l'APK signée de sa CI (workflow « APK signée »).
 const HEYPLEX = {
   id: "heyplex",
   nom: "HeyPlex",
@@ -161,15 +161,15 @@ const HEYPLEX = {
   elements: [
     {
       nom: "API_KEY",
-      vers: ["coffre", "worker"],
+      vers: ["coffre", "worker", "secret"],
       source: { type: "genere", genre: "cle-api", conserver: true, cle: "HEYPLEX_API_KEY", formatEnvoi: "cle-api" },
       afficher: true,
     },
-    { nom: "HEYPLEX_API_URL", vers: ["coffre"], source: { type: "saisie", format: "url-https" } },
-    { nom: "HEYPLEX_KEYSTORE_B64", vers: ["coffre"], source: { type: "saisie", format: "keystore-base64" } },
-    { nom: "HEYPLEX_KEYSTORE_PASSWORD", vers: ["coffre"], source: { type: "saisie", format: "mot-de-passe" } },
-    { nom: "HEYPLEX_KEY_PASSWORD", vers: ["coffre"], source: { type: "saisie", format: "mot-de-passe" } },
-    { nom: "HEYPLEX_KEY_ALIAS", vers: ["coffre"], source: { type: "saisie", format: "alias-android" } },
+    { nom: "HEYPLEX_API_URL", vers: ["coffre", "secret"], source: { type: "saisie", format: "url-https" } },
+    { nom: "HEYPLEX_KEYSTORE_B64", vers: ["coffre", "secret"], source: { type: "saisie", format: "keystore-base64" } },
+    { nom: "HEYPLEX_KEYSTORE_PASSWORD", vers: ["coffre", "secret"], source: { type: "saisie", format: "mot-de-passe" } },
+    { nom: "HEYPLEX_KEY_PASSWORD", vers: ["coffre", "secret"], source: { type: "saisie", format: "mot-de-passe" } },
+    { nom: "HEYPLEX_KEY_ALIAS", vers: ["coffre", "secret"], source: { type: "saisie", format: "alias-android" } },
   ],
 };
 
@@ -556,6 +556,7 @@ export async function envoyerApp(coffre, id, { fetchFn = fetch, outils, remplace
   // Clé Android : créée seulement si aucun de ses éléments n'est déjà sur GitHub.
   const keystore = elementsKeystore(definition);
   if (
+    keystore.length > 0 &&
     distant.github.etat === "ok" &&
     !coffre.present(definition.dossier, "ANDROID_KEYSTORE") &&
     keystore.every((element) => !distant.github.secrets.has(element.nom))

@@ -177,13 +177,15 @@ test("Mes apps : liste, valeurs jamais lisibles sauf le code administrateur", as
   assert.equal((await api("POST", "/api/coffre/ouvrir", { motDePasse: MOT })).statut, 200);
 });
 
-test("Mes apps : HeyPlex, sans GitHub ni plantages, et seule la clé de l'API est lisible", async () => {
+test("Mes apps : HeyPlex, sans plantages, et seule la clé de l'API est lisible", async () => {
   const avant = appelsReseau.length;
+  // Seul le dépôt hey-plex est lu (jeton GitHub de Connexions) ; Cloudflare n'est pas rempli.
+  const horsGithub = () => appelsReseau.slice(avant).filter((url) => !url.startsWith("https://api.github.com/repos/Shweepsi/hey-plex/"));
   const etat = await api("POST", "/api/apps/etat", { id: "heyplex" });
   assert.equal(etat.statut, 200);
-  assert.deepEqual(etat.json.acces, { github: "non-utilise", worker: "incomplet", url: null });
+  assert.deepEqual(etat.json.acces, { github: "injoignable", worker: "incomplet", url: null });
   assert.equal(etat.json.ancien, false);
-  assert.equal(appelsReseau.length, avant, "ni GitHub ni Cloudflare appelés");
+  assert.deepEqual(horsGithub(), [], "Cloudflare jamais appelé");
 
   const cle = "clef".repeat(10);
   await api("POST", "/api/coffre/ecrire", { dossier: "HeyPlex", nom: "HEYPLEX_API_KEY", valeur: cle });
@@ -194,9 +196,9 @@ test("Mes apps : HeyPlex, sans GitHub ni plantages, et seule la clé de l'API es
   assert.deepEqual((await api("POST", "/api/apps/saisir", { id: "heyplex", nom: "HEYPLEX_API_URL", valeur: "http://exemple.invalid" })).json, { etat: "invalide" });
   assert.deepEqual((await api("POST", "/api/apps/saisir", { id: "heyplex", nom: "HEYPLEX_API_URL", valeur: "https://heyplex-api.exemple.workers.dev" })).json, { etat: "ok" });
 
-  // Sans Cloudflare, rien ne part.
+  // Sans Cloudflare ni GitHub lisible, rien ne part.
   assert.deepEqual((await api("POST", "/api/apps/envoyer", { id: "heyplex" })).json.resultats, []);
-  assert.equal(appelsReseau.length, avant);
+  assert.deepEqual(horsGithub(), []);
 
   // Plantages, ancienne sauvegarde et empreinte sont propres à HeyWatchlist : refus codé.
   for (const [chemin, corps] of [
@@ -208,7 +210,7 @@ test("Mes apps : HeyPlex, sans GitHub ni plantages, et seule la clé de l'API es
     assert.equal(refus.statut, 400, chemin);
     assert.equal(refus.json.erreur, "requete-invalide", chemin);
   }
-  assert.equal(appelsReseau.length, avant);
+  assert.deepEqual(horsGithub(), []);
 });
 
 test("route inconnue et corps trop gros", async () => {

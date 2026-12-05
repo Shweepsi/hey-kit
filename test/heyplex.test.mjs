@@ -1,5 +1,6 @@
-// HeyPlex : un seul secret de Worker (API_KEY, rangé sous HEYPLEX_API_KEY dans le
-// coffre), le reste ne vit que dans le coffre. Cloudflare simulé, valeurs fictives.
+// HeyPlex : un secret de Worker (API_KEY, rangé sous HEYPLEX_API_KEY dans le
+// coffre), et tout en secrets du dépôt hey-plex pour l'APK signée de la CI.
+// GitHub, gh et Cloudflare simulés, valeurs fictives.
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -13,6 +14,7 @@ import { lirePlantages } from "../src/plantages.mjs";
 const CF = "https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/workers";
 const CLE = "clef".repeat(10); // 40 caractères, fictive
 const DOSSIER = "HeyPlex";
+const GITHUB = "https://api.github.com/repos/Shweepsi/hey-plex/actions";
 
 let coffre;
 let distant;
@@ -36,15 +38,24 @@ async function fetchFn(url, options = {}) {
     return json({ success: true, result: { name } });
   }
   if (url === `${CF}/subdomain`) return json({ success: true, result: { subdomain: "exemple" } });
+  if (url.startsWith(`${GITHUB}/secrets`)) return json({ secrets: [...distant.github.keys()].map((name) => ({ name })) });
+  if (url.startsWith(`${GITHUB}/variables`)) return json({ variables: [] });
   return json({}, 500);
 }
 
-// gh et keytool ne doivent jamais être lancés pour HeyPlex.
+// gh enregistre le secret ; keytool ne doit jamais être lancé pour HeyPlex.
 const outils = () =>
-  creerOutils(async (commande, args) => {
+  creerOutils(async (commande, args, { entree } = {}) => {
     lancements.push({ commande, args });
+    if (args[0] === "--version") return { code: 0, sortie: "", erreur: "" };
+    if (commande === "gh" && args[0] === "secret") {
+      distant.github.set(args[2], entree);
+      return { code: 0, sortie: "", erreur: "" };
+    }
     return { code: -1, sortie: "", erreur: "" };
   });
+
+const brancherGithub = () => coffre.ecrire("Commun", "GITHUB_TOKEN", { valeur: "github_pat_test" });
 
 const ecritures = () => appels.filter((appel) => !appel.startsWith("GET "));
 
@@ -59,17 +70,15 @@ beforeEach(async () => {
   const dossier = await fs.mkdtemp(path.join(os.tmpdir(), "hey-kit-heyplex-"));
   coffre = new Coffre(path.join(dossier, "coffre.hey-kit"), { kdf: { N: 2 ** 10, r: 8, p: 1 } });
   await coffre.creer("mot de passe de test assez long");
-  distant = { worker: new Set(), envois: [] };
+  distant = { worker: new Set(), envois: [], github: new Map() };
   appels = [];
   lancements = [];
 });
 
-test("sans Cloudflare : aucun appel (GitHub non plus), le coffre seul est connu", async () => {
-  // Un jeton GitHub dans le coffre ne déclenche rien : HeyPlex n'a ni secret ni variable GitHub.
-  await coffre.ecrire("Commun", "GITHUB_TOKEN", { valeur: "github_pat_test" });
+test("sans connexions : aucun appel, le coffre seul est connu", async () => {
   await coffre.ecrire(DOSSIER, "HEYPLEX_KEY_ALIAS", { valeur: "heyplex" });
   const etat = await etatApp(coffre, "heyplex", { fetchFn });
-  assert.deepEqual(etat.acces, { github: "non-utilise", worker: "incomplet", url: null });
+  assert.deepEqual(etat.acces, { github: "incomplet", worker: "incomplet", url: null });
   assert.equal(etat.ancien, false);
   assert.equal(etat.dossier, "HeyPlex");
   assert.equal(appels.length, 0);
@@ -82,23 +91,25 @@ test("sans Cloudflare : aucun appel (GitHub non plus), le coffre seul est connu"
     "HEYPLEX_KEY_PASSWORD",
     "HEYPLEX_KEY_ALIAS",
   ]);
-  assert.equal(par.API_KEY.etat, "inconnu", "le Worker n'est pas lisible");
+  assert.equal(par.API_KEY.etat, "inconnu", "ni le Worker ni GitHub ne sont lisibles");
   assert.deepEqual(par.API_KEY.destinations, [
     { type: "coffre", present: false },
     { type: "worker", present: null },
+    { type: "secret", present: null },
   ]);
-  assert.equal(par.HEYPLEX_KEY_ALIAS.etat, "en-place");
-  assert.deepEqual(par.HEYPLEX_KEY_ALIAS.destinations, [{ type: "coffre", present: true }]);
-  assert.equal(par.HEYPLEX_KEYSTORE_B64.etat, "a-fournir");
-  assert.equal(par.HEYPLEX_API_URL.etat, "a-fournir");
+  assert.deepEqual(par.HEYPLEX_KEY_ALIAS.destinations, [
+    { type: "coffre", present: true },
+    { type: "secret", present: null },
+  ]);
 });
 
-test("état de la clé de l'API : coffre et Worker heyplex-api", async () => {
+test("état de la clé de l'API : coffre, Worker heyplex-api et GitHub", async () => {
   await brancherCloudflare();
+  await brancherGithub();
 
   // Ni dans le coffre ni sur le Worker : le kit la créera.
   let etat = await etatApp(coffre, "heyplex", { fetchFn });
-  assert.deepEqual(etat.acces, { github: "non-utilise", worker: "ok", url: "https://heyplex-api.exemple.workers.dev" });
+  assert.deepEqual(etat.acces, { github: "ok", worker: "ok", url: "https://heyplex-api.exemple.workers.dev" });
   let cle = etat.elements[0];
   assert.deepEqual(
     { nom: cle.nom, etat: cle.etat, local: cle.local, afficher: cle.afficher, conserver: cle.conserver, cleCoffre: cle.cleCoffre, source: cle.source },
@@ -107,6 +118,7 @@ test("état de la clé de l'API : coffre et Worker heyplex-api", async () => {
   assert.deepEqual(cle.destinations, [
     { type: "coffre", present: false },
     { type: "worker", present: false },
+    { type: "secret", present: false },
   ]);
 
   // Dans le coffre seulement : à envoyer.
@@ -115,13 +127,18 @@ test("état de la clé de l'API : coffre et Worker heyplex-api", async () => {
   assert.equal(cle.etat, "a-envoyer");
   assert.equal(cle.local, true);
 
-  // Dans le coffre et sur le Worker : en place.
+  // Sur le Worker mais pas sur GitHub : encore à envoyer.
   distant.worker.add("API_KEY");
+  assert.equal((await etats()).API_KEY.etat, "a-envoyer");
+
+  // Partout : en place.
+  distant.github.set("API_KEY", CLE);
   cle = (await etats()).API_KEY;
   assert.equal(cle.etat, "en-place");
   assert.deepEqual(cle.destinations, [
     { type: "coffre", present: true },
     { type: "worker", present: true },
+    { type: "secret", present: true },
   ]);
 
   // Sur le Worker seulement : le kit ne peut pas la retrouver, c'est à fournir (jamais recréée).
@@ -130,8 +147,11 @@ test("état de la clé de l'API : coffre et Worker heyplex-api", async () => {
   assert.equal(cle.etat, "a-fournir");
   assert.equal(cle.local, false);
 
-  // Aucun secret n'est lu ailleurs que sur heyplex-api, aucun GitHub.
-  assert.ok(appels.every((appel) => appel.startsWith("GET ") && (appel.includes("/heyplex-api/") || appel.endsWith("/subdomain"))), appels.join("\n"));
+  // Rien n'est lu ailleurs que sur heyplex-api et le dépôt hey-plex, rien n'est écrit.
+  assert.ok(
+    appels.every((appel) => appel.startsWith("GET ") && (appel.includes("/heyplex-api/") || appel.endsWith("/subdomain") || appel.includes("/hey-plex/"))),
+    appels.join("\n"),
+  );
 });
 
 test("Worker introuvable : état typé, clé inconnue", async () => {
@@ -149,7 +169,7 @@ test("envoi : la clé du coffre part une fois en API_KEY, puis plus jamais", asy
   const premier = await envoyerApp(coffre, "heyplex", { fetchFn, outils: outils() });
   assert.deepEqual(premier.resultats, [{ nom: "API_KEY", destination: "worker", resultat: "ok" }]);
   assert.deepEqual(distant.envois, [{ name: "API_KEY", text: CLE, dansLeCoffre: true }]);
-  assert.equal((await etats()).API_KEY.etat, "en-place");
+  assert.equal((await etats()).API_KEY.destinations[1].present, true);
 
   const second = await envoyerApp(coffre, "heyplex", { fetchFn, outils: outils() });
   assert.deepEqual(second.resultats, []);
@@ -288,7 +308,7 @@ test("envoi refusé par Cloudflare : la clé créée reste dans le coffre, et c'
   const cle = coffre.lire(DOSSIER, "HEYPLEX_API_KEY").valeur;
   assert.match(cle, /^[0-9a-f]{64}$/);
   assert.equal(distant.worker.has("API_KEY"), false);
-  assert.equal((await etats()).API_KEY.etat, "a-envoyer");
+  assert.equal((await etats()).API_KEY.destinations[1].present, false);
 
   // Panne du service : même clé, rien de recréé.
   distant.statutPut = 500;
@@ -302,7 +322,7 @@ test("envoi refusé par Cloudflare : la clé créée reste dans le coffre, et c'
   assert.deepEqual(troisieme.resultats, [{ nom: "API_KEY", destination: "worker", resultat: "ok" }]);
   assert.deepEqual(distant.envois, [{ name: "API_KEY", text: cle, dansLeCoffre: true }]);
   assert.equal(coffre.lire(DOSSIER, "HEYPLEX_API_KEY").valeur, cle);
-  assert.equal((await etats()).API_KEY.etat, "en-place");
+  assert.equal((await etats()).API_KEY.destinations[1].present, true);
 });
 
 test("écriture du coffre en échec : rien n'est envoyé", async () => {
@@ -317,29 +337,39 @@ test("écriture du coffre en échec : rien n'est envoyé", async () => {
   assert.equal(distant.worker.has("API_KEY"), false);
 });
 
-test("les valeurs du coffre seul ne partent nulle part, même sur demande", async () => {
+test("GitHub : les six valeurs du coffre partent en secrets du dépôt hey-plex, une fois", async () => {
   await brancherCloudflare();
-  await coffre.ecrire("Commun", "GITHUB_TOKEN", { valeur: "github_pat_test" });
+  await brancherGithub();
+  const keystore = Buffer.alloc(300, 7).toString("base64");
   await saisir(coffre, "heyplex", "HEYPLEX_API_URL", { valeur: "https://heyplex-api.exemple.workers.dev" });
-  await saisir(coffre, "heyplex", "HEYPLEX_KEYSTORE_B64", { valeur: Buffer.alloc(300, 7).toString("base64") });
+  await saisir(coffre, "heyplex", "HEYPLEX_KEYSTORE_B64", { valeur: keystore });
   await saisir(coffre, "heyplex", "HEYPLEX_KEYSTORE_PASSWORD", { valeur: "mdp-store-de-test" });
   await saisir(coffre, "heyplex", "HEYPLEX_KEY_PASSWORD", { valeur: "mdp-cle-de-test" });
   await saisir(coffre, "heyplex", "HEYPLEX_KEY_ALIAS", { valeur: "heyplex" });
   await coffre.ecrire(DOSSIER, "HEYPLEX_API_KEY", { valeur: CLE });
   distant.worker.add("API_KEY");
 
+  const { resultats } = await envoyerApp(coffre, "heyplex", { fetchFn, outils: outils() });
+  assert.ok(resultats.every((r) => r.destination === "secret" && r.resultat === "ok"), JSON.stringify(resultats));
+  assert.deepEqual(
+    Object.fromEntries(distant.github),
+    {
+      API_KEY: CLE,
+      HEYPLEX_API_URL: "https://heyplex-api.exemple.workers.dev",
+      HEYPLEX_KEYSTORE_B64: keystore,
+      HEYPLEX_KEYSTORE_PASSWORD: "mdp-store-de-test",
+      HEYPLEX_KEY_PASSWORD: "mdp-cle-de-test",
+      HEYPLEX_KEY_ALIAS: "heyplex",
+    },
+  );
+  assert.equal(distant.envois.length, 0, "la clé du Worker n'est pas renvoyée");
+  assert.ok(lancements.every((l) => l.commande === "gh"), "jamais keytool");
+
   const par = await etats();
   assert.ok(Object.values(par).every((e) => e.etat === "en-place"), JSON.stringify(par));
-
-  const { resultats } = await envoyerApp(coffre, "heyplex", {
-    fetchFn,
-    outils: outils(),
-    remplacer: ["HEYPLEX_API_URL", "HEYPLEX_KEYSTORE_B64", "HEYPLEX_KEYSTORE_PASSWORD", "HEYPLEX_KEY_PASSWORD", "HEYPLEX_KEY_ALIAS", "API_KEY"],
-  });
-  assert.deepEqual(resultats, []);
-  assert.deepEqual(ecritures(), [], "aucune écriture, nulle part");
-  assert.ok(appels.every((appel) => appel.includes("cloudflare.com")), "GitHub n'est jamais appelé");
-  assert.equal(lancements.length, 0);
+  // Tout en place : rien ne repart, même sur demande (valeurs conservées comprises).
+  const second = await envoyerApp(coffre, "heyplex", { fetchFn, outils: outils(), remplacer: ["API_KEY"] });
+  assert.deepEqual(second.resultats, []);
 });
 
 test("saisie : adresse en https seulement", async () => {
