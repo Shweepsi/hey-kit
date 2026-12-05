@@ -19,7 +19,7 @@ const ERREURS = {
   "keytool-absent": "Java (keytool) introuvable : installe Android Studio, ou un JDK 17 (winget install --id EclipseAdoptium.Temurin.17.JDK -e), puis réessaie.",
   "keytool-echec": "Java n'a pas pu lire ou créer la clé Android.",
   "keystore-mot-de-passe": "Le mot de passe de la clé Android rangé dans le coffre ne correspond pas au fichier de la clé. Rien n'a été modifié : vérifie ANDROID_KEYSTORE_PASSWORD dans l'onglet Coffre.",
-  "keystore-alias": "Le fichier de la clé Android ne contient pas la clé « heywatchlist ». Rien n'a été modifié.",
+  "keystore-alias": "Le fichier de la clé Android ne contient pas la clé de l'app (son alias). Rien n'a été modifié.",
   "keystore-absent": "La clé Android n'est pas dans le coffre : reprends l'ancienne sauvegarde ou lance un envoi.",
   "requete-invalide": "Requête refusée par le kit.",
   session: "Session expirée : relance le kit et ouvre le nouveau lien.",
@@ -385,6 +385,13 @@ const ELEMENTS = {
   FIREBASE_DISTRIBUTION_KEY: "Compte de service App Distribution (fichier .json)",
   FIREBASE_TESTERS: "Ton e-mail (reçoit l'APK admin)",
   PRIVACY_CONTACT: "E-mail de contact (politique de confidentialité)",
+  APP_KEY: "Clé d'accès de l'app (identique dans l'APK et sur le serveur)",
+  ANDROID_KEYSTORE_B64: "Clé de signature Android",
+  KEYSTORE_PASSWORD: "Clé Android : mot de passe",
+  KEY_ALIAS: "Clé Android : alias",
+  KEY_PASSWORD: "Clé Android : mot de passe de la clé",
+  TESLA_CLIENT_ID: "Application Tesla : Client ID",
+  TESLA_CLIENT_SECRET: "Application Tesla : Client Secret",
 };
 
 const SOURCES = {
@@ -450,6 +457,23 @@ const RESULTATS = {
 const PROJET_GOOGLE = "heywatchlist-60448";
 const pageGoogle = (page) => `https://console.developers.google.com/auth/${page}?project=${PROJET_GOOGLE}`;
 const SAISIES = [
+  {
+    titre: "Application Tesla (Hey Tesla)",
+    elements: ["TESLA_CLIENT_ID", "TESLA_CLIENT_SECRET"],
+    liens: [["Ouvrir developer.tesla.com", "https://developer.tesla.com/"]],
+    etapes: [
+      "Connecte-toi avec ton compte Tesla (e-mail vérifié, double authentification activée) et crée une application.",
+      "Allowed origin : https://tesla.cancelotti.fr. Redirect URI : https://tesla.cancelotti.fr/auth/callback.",
+      "Scopes : « Vehicle Information » et « Vehicle Location » seulement : l'app n'envoie aucune commande.",
+      "Dans la facturation du compte développeur, fixe une limite de dépense : le crédit gratuit mensuel ne plafonne pas la facture.",
+      "Copie le Client ID et le Client Secret dans les deux champs ci-dessous.",
+    ],
+    attention: [
+      "Ces étapes viennent du guide de mise en service du dépôt hey-tesla : je ne les ai pas revérifiées sur la documentation Tesla à la date de VERIFIE_LE. Si un libellé a changé, suis la page officielle.",
+      "Le Client Secret ne se colle qu'ici, jamais dans une conversation.",
+    ],
+    sources: [["Fleet API de Tesla", "https://developer.tesla.com/docs/fleet-api"]],
+  },
   {
     titre: "Connexion avec Google",
     elements: ["GOOGLE_WEB_CLIENT_ID", "GOOGLE_IOS_CLIENT_ID"],
@@ -876,8 +900,10 @@ function vueApp(app) {
           "Les secrets GitHub partent par GitHub CLI (gh), avec le jeton de Connexions : rien à taper, rien à connecter. La clé Android est créée avec Java (keytool) si elle n'existe nulle part.",
       }),
     ),
-    ...SAISIES.map((saisie) => carteSaisie(app, saisie)),
-    app.keystore ? null : carteReprise(app),
+    ...SAISIES.filter((saisie) => saisie.elements.some((nom) => app.elements.some((el) => el.nom === nom))).map((saisie) =>
+      carteSaisie(app, saisie),
+    ),
+    app.keystore || !app.ancien ? null : carteReprise(app),
     element(
       "details",
       { classe: "carte guide" },
