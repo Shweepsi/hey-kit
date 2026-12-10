@@ -136,6 +136,9 @@ const HEYTESLA = {
   bundle: "fr.cancelotti.heytesla",
   aliasAndroid: "heytesla",
   elements: [
+    // CI : déploiement du Worker à chaque fusion (workflow « Worker »)
+    { nom: "CLOUDFLARE_API_TOKEN", vers: ["secret"], source: { type: "commun" } },
+    { nom: "CLOUDFLARE_ACCOUNT_ID", vers: ["variable"], source: { type: "commun" } },
     // CI : APK signé (workflow « Android APK »)
     { nom: "APP_KEY", vers: ["secret", "worker"], source: { type: "genere", genre: "cle32" } },
     { nom: "ANDROID_KEYSTORE_B64", vers: ["secret"], source: { type: "keystore", cle: "ANDROID_KEYSTORE" } },

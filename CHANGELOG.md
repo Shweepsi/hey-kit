@@ -1,5 +1,12 @@
 # Journal des versions
 
+## 0.10.0 — 2026-12-10
+
+- Mes apps, Hey Tesla : le jeton Cloudflare (`CLOUDFLARE_API_TOKEN`, secret) et
+  l'identifiant du compte (`CLOUDFLARE_ACCOUNT_ID`, variable) partent aussi sur
+  le dépôt `hey-tesla`, depuis le dossier Commun du coffre, pour que sa CI
+  déploie le Worker à chaque fusion (comme HeyWatchlist).
+
 ## 0.9.0 — 2026-12-05
 
 - Mes apps, HeyPlex : les six valeurs du coffre (adresse du serveur, clé

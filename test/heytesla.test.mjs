@@ -18,7 +18,14 @@ async function fetchFn(url, options = {}) {
   const methode = options.method ?? "GET";
   const json = (corps, status = 200) => new Response(JSON.stringify(corps), { status });
   if (url.startsWith(`${DEPOT}/secrets`)) return json({ secrets: [...distant.secrets].map((name) => ({ name })) });
-  if (url.startsWith(`${DEPOT}/variables`)) return json({ variables: [] });
+  if (url.startsWith(`${DEPOT}/variables`) && methode === "GET") {
+    return json({ variables: [...distant.variables].map(([name, value]) => ({ name, value })) });
+  }
+  if (url.startsWith(`${DEPOT}/variables`)) {
+    const { name, value } = JSON.parse(options.body);
+    distant.variables.set(name, value);
+    return json({}, 201);
+  }
   if (url === `${CF}/scripts/hey-tesla/secrets` && methode === "GET") {
     return json({ success: true, result: [...distant.worker].map((name) => ({ name, type: "secret_text" })) });
   }
@@ -55,7 +62,7 @@ beforeEach(async () => {
   await coffre.ecrire("Commun", "GITHUB_TOKEN", { valeur: "github_pat_test" });
   await coffre.ecrire("Commun", "CLOUDFLARE_API_TOKEN", { valeur: "jeton-cf" });
   await coffre.ecrire("Commun", "CLOUDFLARE_ACCOUNT_ID", { valeur: "0123456789abcdef0123456789abcdef" });
-  distant = { secrets: new Set(), worker: new Set(), valeursGithub: new Map(), valeursWorker: new Map() };
+  distant = { secrets: new Set(), variables: new Map(), worker: new Set(), valeursGithub: new Map(), valeursWorker: new Map() };
 });
 
 test("premier envoi : même APP_KEY dans l'APK et sur le Worker, clé Android créée", async () => {
@@ -68,6 +75,9 @@ test("premier envoi : même APP_KEY dans l'APK et sur le Worker, clé Android cr
   assert.equal(distant.valeursGithub.get("ANDROID_KEYSTORE_B64"), Buffer.from("faux keystore").toString("base64"));
   assert.equal(distant.valeursGithub.get("KEY_ALIAS"), "heytesla");
   assert.equal(distant.valeursGithub.get("KEY_PASSWORD"), distant.valeursGithub.get("KEYSTORE_PASSWORD"));
+  // Déploiement du Worker par la CI : mêmes valeurs communes que HeyWatchlist.
+  assert.equal(distant.valeursGithub.get("CLOUDFLARE_API_TOKEN"), "jeton-cf");
+  assert.equal(distant.variables.get("CLOUDFLARE_ACCOUNT_ID"), "0123456789abcdef0123456789abcdef");
   const etat = await etatApp(coffre, "heytesla", { fetchFn });
   const reste = etat.elements.filter((e) => e.etat !== "en-place").map((e) => e.nom);
   assert.deepEqual(reste.sort(), ["TESLA_CLIENT_ID", "TESLA_CLIENT_SECRET"]);
